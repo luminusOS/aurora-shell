@@ -2,7 +2,7 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
+
 import { parseBrightnessRange } from '~/panel/externalBrightness/brightnessCalibration.ts';
 import {
   CALIBRATIONS_KEY,
@@ -20,7 +20,6 @@ import {
 import { gettext as _ } from '~/shared/i18n.ts';
 
 // The preferences process does not get GNOME Shell's promisified DBusConnection.call.
-// @ts-ignore — _promisify is a GJS extension not reflected in .d.ts
 Gio._promisify(Gio.DBusConnection.prototype, 'call', 'call_finish');
 
 function parseTarget([
@@ -58,7 +57,7 @@ export function buildBrightnessCalibrationRow(
     use_markup: false,
   });
   const button = new Gtk.Button({ label: _('Configure…'), valign: Gtk.Align.CENTER });
-  button.connect('clicked', () => new BrightnessCalibrationPreferences(row, settings));
+  button.connect('clicked', () => new BrightnessCalibrationDialog(settings).present(row));
   row.add_suffix(button);
   row.activatable_widget = button;
   return row;
@@ -156,39 +155,39 @@ class CalibrationTargetGroup {
   }
 }
 
-class BrightnessCalibrationPreferences {
-  private _lifecycle = new LifecycleScope();
-  private _cancellable: Gio.Cancellable | null = new Gio.Cancellable();
-  private _readRequest: object | null = null;
+/** Shows the limits of every external display that the Shell knows. */
+class BrightnessCalibrationDialog {
+  private _request = new Gio.Cancellable();
   private _groups: CalibrationTargetGroup[] = [];
-  private _page = new Adw.PreferencesPage({ title: _('Monitor calibration') });
-  private _status = new Adw.ActionRow({ title: _('Loading displays…'), use_markup: false });
-  constructor(
-    parent: Gtk.Widget,
-    private readonly _settings: Gio.Settings,
-  ) {
-    const dialog = new Adw.PreferencesDialog({
-      title: _('Monitor calibration'),
-      content_width: 600,
-      content_height: 640,
+  private readonly _dialog: Adw.PreferencesDialog;
+  private readonly _page = new Adw.PreferencesPage({ title: _('Monitor calibration') });
+  private readonly _status = new Adw.ActionRow({
+    title: _('Loading displays…'),
+    use_markup: false,
+  });
+
+  constructor(private readonly _settings: Gio.Settings) {
+    const refreshButton = new Gtk.Button({
+      icon_name: 'view-refresh-symbolic',
+      tooltip_text: _('Refresh displays'),
+      valign: Gtk.Align.CENTER,
     });
+    refreshButton.connect('clicked', () => void this._refresh());
+    this._status.add_suffix(refreshButton);
+
     const summary = new Adw.PreferencesGroup({
       description: _(
         'Raw DDC limits, not percentages. Saving does not change brightness. Each profile is saved for the monitor model and applies to every monitor of that model.',
       ),
     });
-    const refresh = new Gtk.Button({
-      icon_name: 'view-refresh-symbolic',
-      tooltip_text: _('Refresh displays'),
-      valign: Gtk.Align.CENTER,
-    });
-    refresh.connect('clicked', () => {
-      void this._refresh();
-    });
-    this._status.add_suffix(refresh);
     summary.add(this._status);
     this._page.add(summary);
-    dialog.add(this._page);
+    this._dialog = new Adw.PreferencesDialog({
+      title: _('Monitor calibration'),
+      content_width: 600,
+      content_height: 640,
+    });
+    this._dialog.add(this._page);
 
     const subscription = Gio.DBus.session.signal_subscribe(
       BRIGHTNESS_CALIBRATION_BUS,
@@ -197,25 +196,23 @@ class BrightnessCalibrationPreferences {
       BRIGHTNESS_CALIBRATION_PATH,
       null,
       Gio.DBusSignalFlags.NONE,
-      () => {
-        void this._refresh();
-      },
+      () => void this._refresh(),
     );
-    this._lifecycle.onDispose(() => Gio.DBus.session.signal_unsubscribe(subscription));
-    this._lifecycle.connect(dialog, 'closed', () => {
-      this._readRequest = null;
-      this._cancellable?.cancel();
-      this._cancellable = null;
-      this._lifecycle.dispose();
+    this._dialog.connect('closed', () => {
+      Gio.DBus.session.signal_unsubscribe(subscription);
+      this._request.cancel();
     });
-    dialog.present(parent);
     void this._refresh();
   }
 
+  present(parent: Gtk.Widget): void {
+    this._dialog.present(parent);
+  }
+
   private async _refresh(): Promise<void> {
-    if (!this._cancellable) return;
-    const request = {};
-    this._readRequest = request;
+    this._request.cancel();
+    const request = new Gio.Cancellable();
+    this._request = request;
     try {
       const reply = await Gio.DBus.session.call(
         BRIGHTNESS_CALIBRATION_BUS,
@@ -226,21 +223,22 @@ class BrightnessCalibrationPreferences {
         new GLib.VariantType(BRIGHTNESS_CALIBRATION_TARGETS_TYPE),
         Gio.DBusCallFlags.NO_AUTO_START,
         5000,
-        this._cancellable,
+        request,
       );
-      if (this._readRequest !== request) return;
+      if (request.is_cancelled()) return;
+
       const [tuples] = reply.deepUnpack() as [BrightnessCalibrationTargetTuple[]];
-      const targets = tuples.map(parseTarget);
-      this._status.title = targets.length
+      this._status.title = tuples.length
         ? _('External displays')
         : _('No external displays available');
       this._status.subtitle = _(
         'Enable External Display Brightness and wait for detection. Refresh if needed.',
       );
-      this._showTargets(targets);
+      this._showTargets(tuples.map(parseTarget));
     } catch {
-      if (this._readRequest !== request) return;
-      this._clearTargets();
+      if (request.is_cancelled()) return;
+
+      this._showTargets([]);
       this._status.title = _('Calibration unavailable');
       this._status.subtitle = _(
         'Enable External Display Brightness, then refresh. Existing limits are not changed.',
@@ -257,19 +255,14 @@ class BrightnessCalibrationPreferences {
       return;
     }
 
-    this._clearTargets();
-    for (const target of targets) {
-      const targetGroup = new CalibrationTargetGroup(target, (current, profile) =>
-        this._saveProfile(current, profile),
-      );
-      this._groups.push(targetGroup);
-      this._page.add(targetGroup.group);
-    }
-  }
-
-  private _clearTargets(): void {
     for (const { group } of this._groups) this._page.remove(group);
-    this._groups = [];
+    this._groups = targets.map(
+      (target) =>
+        new CalibrationTargetGroup(target, (current, profile) =>
+          this._saveProfile(current, profile),
+        ),
+    );
+    for (const { group } of this._groups) this._page.add(group);
   }
 
   private _saveProfile(target: BrightnessCalibrationTarget, profile: CalibrationProfile): void {

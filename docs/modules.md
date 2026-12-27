@@ -35,7 +35,7 @@ The manager runs a module only when at least one declared role is active and eve
 
 ## 2. Declare options and schema defaults
 
-Add user-facing options to `options`. Supported types are defined by `ModuleOption` in `src/module.ts` and rendered by `src/prefs.ts`. Reuse one of them before adding preferences code.
+Add user-facing options to `options`. Supported types are defined by `ModuleOption` in `src/module.ts` and rendered by `src/preferences/optionRows.ts`. Reuse one of them before adding preferences code.
 
 Each option `key`, each time option's `hourKey` and `minuteKey`, and each `internalSettings` entry must have a matching key in `data/schemas/org.gnome.shell.extensions.aurora-shell.gschema.xml`. The schema is the source of types and defaults. Use `module-<key>` for the master switch and `<key>-<option>` for feature settings.
 

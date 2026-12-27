@@ -109,7 +109,7 @@ flowchart LR
 - `MODULE_CATALOG` owns user-visible order and is safe to import from preferences.
 - `registry.ts` is the only manifest-key-to-factory map.
 - The schema owns value types and defaults. No generator copies data between these files.
-- `preferences/generalPreferences.ts` selects a native preferences row from each option type.
+- `preferences/optionRows.ts` builds a native preferences row for each option type of `module.ts`.
 - `registry.test.ts` and `project/schema.test.ts` parse the TypeScript and XML to reject drift.
 
 See the [module guide](modules.md) for the change sequence and the [module reference](module-reference.md) for the current catalog.

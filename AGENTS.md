@@ -150,7 +150,7 @@ export function getSections(): ModuleSection[] {
 }
 ```
 
-To add a new section, append a `{ id, title }` entry here (the array order is the on-screen group order), then reference its `id` from a module's `section`. A module whose `section` matches no known id falls into a defensive "Other" group at the bottom.
+To add a new section, append a `{ id, title }` entry here (the array order is the on-screen group order), then reference its `id` from a module's `section`. `registry.test.ts` rejects a module whose `section` matches no known id, because the preferences would not show it.
 
 ### Clipboard shortcuts
 

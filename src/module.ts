@@ -17,33 +17,32 @@ export type ModuleRuntimePolicy = {
   scope?: 'session' | 'monitor';
 };
 
-export type ModuleOption = {
-  key?: string;
-  hourKey?: string;
-  minuteKey?: string;
-  title: string;
-  subtitle: string;
-  type:
-    | 'switch'
-    | 'entry'
-    | 'spin'
-    | 'time'
-    | 'shortcut'
-    | 'select'
-    | 'icon-select'
-    | 'command-list'
-    | 'brightness-calibration';
-  min?: number;
-  max?: number;
-  resettable?: boolean;
-  choices?: ModuleOptionChoice[];
+type Setting = { key: string };
+type Range = { min: number; max: number };
+type Choice = { value: string; title: string };
+
+/** What the preferences need to know for each type of option. */
+type OptionDetails = {
+  switch: Setting;
+  entry: Setting;
+  spin: Setting & Range & { resettable?: boolean };
+  time: { hourKey: string; minuteKey: string };
+  shortcut: Setting;
+  select: Setting & { choices: Choice[] };
+  'icon-select': Setting & { choices: (Choice & { iconName: string })[] };
+  'command-list': Setting;
+  'brightness-calibration': unknown;
 };
 
-export type ModuleOptionChoice = {
-  value: string;
+type OptionType = keyof OptionDetails;
+
+export type OptionOf<Type extends OptionType> = {
+  type: Type;
   title: string;
-  iconName?: string;
-};
+  subtitle: string;
+} & OptionDetails[Type];
+
+export type ModuleOption = { [Type in OptionType]: OptionOf<Type> }[OptionType];
 
 export type ModuleManifest = {
   key: string;
@@ -77,6 +76,7 @@ export function moduleSupportsRuntime(
   return true;
 }
 
+/** A feature that can be turned on once and off again. Turning it on later takes a new object. */
 export abstract class Module {
   /** Owns whatever the module has to undo in `disable()`. */
   protected readonly scope = new LifecycleScope();
