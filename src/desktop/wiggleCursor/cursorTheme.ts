@@ -4,7 +4,6 @@ import GLib from 'gi://GLib';
 
 import { parseCursorMetadata, type CursorFrame } from './cursorMatching.ts';
 
-// @ts-ignore - _promisify is a GJS extension not reflected in .d.ts
 Gio._promisify(Gio.File.prototype, 'load_contents_async');
 
 const SHELL_THEME_URI = 'resource:///org/gnome/shell/cursor-theme/';
