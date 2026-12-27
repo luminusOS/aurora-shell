@@ -1,6 +1,7 @@
 import type Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
+import type St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { MonitorGroup } from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
@@ -8,21 +9,31 @@ import { MonitorGroup } from 'resource:///org/gnome/shell/ui/workspaceAnimation.
 /** The animation between workspaces covers the windows with a group of clones. */
 type Source = Meta.WindowActor | Meta.BackgroundActor | MonitorGroup;
 
+/** What moves or fades the pictures of the windows that the overview shows on every monitor. */
+function getOverviewMovers(): (St.Adjustment | St.Widget)[] {
+  const { controls } = Main.overview._overview;
+  return [controls._stateAdjustment, controls._workspaceAdjustment, controls._searchController];
+}
+
 /** Reports changes in the windows and wallpapers that a region of the screen shows. */
 export class MaterialWindowSources {
   private readonly _groups: Clutter.Actor[] = [];
   /** Whether each source reached the region the last time it was checked. */
   private readonly _sources = new Map<Source, boolean>();
+  private readonly _overviewMovers = getOverviewMovers();
   private _region: Mtk.Rectangle | null = null;
 
   constructor(private readonly _onChanged: () => void) {
     this._watchGroup(global.window_group);
     this._watchGroup(Main.uiGroup);
     global.display.connectObject('restacked', () => this._onChanged(), this);
+    for (const mover of this._overviewMovers)
+      mover.connectObject('notify', () => this._onChanged(), this);
   }
 
   destroy(): void {
     global.display.disconnectObject(this);
+    for (const mover of this._overviewMovers) mover.disconnectObject(this);
     for (const group of this._groups) group.disconnectObject(this);
     for (const source of this._sources.keys()) this._disconnect(source);
   }

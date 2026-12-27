@@ -1,6 +1,8 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GObject from 'gi://GObject';
 import St from 'gi://St';
+import * as AltTab from 'resource:///org/gnome/shell/ui/altTab.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
@@ -11,6 +13,7 @@ import {
   findGlass,
   followUntil,
   getDockShape,
+  getOverviewWallpapers,
   isGlass,
   runGlassScenarios,
   showBanner,
@@ -23,8 +26,10 @@ import {
   waitForFrame,
   waitForLayout,
 } from '../support/testUtils.js';
+import { closeWindows, openWindow } from '../support/windows.js';
 
 const MODULE_KEY = 'module-shell-background-effects';
+const AREAS = ['panel', 'dock', 'menu', 'notification', 'overview'];
 
 const { panelBox } = Main.layoutManager;
 const { dateMenu, quickSettings } = Main.panel.statusArea;
@@ -100,6 +105,45 @@ async function followsOnScreenDisplays() {
   await followUntil(() => !osd.visible, 'the display to go away', osd._hbox);
 }
 
+function openAltTab() {
+  const popup = new AltTab.AppSwitcherPopup();
+  // Nobody holds Alt, so it would close soon.
+  popup._resetNoModsTimeout = () => {};
+  popup.show(false, 'switch-applications', 0);
+  return popup;
+}
+
+async function followsAltTab() {
+  const count = findAllGlass().length;
+  await openWindow();
+  await openWindow();
+  const popup = openAltTab();
+  const { _switcherList: applications } = popup;
+  await followUntil(
+    (glass) => {
+      if (popup.opacity > 0) expect(glass._capture, 'Alt+Tab appeared without its blur');
+      return popup.opacity === 255;
+    },
+    'Alt+Tab to open',
+    applications,
+  );
+  const theme = applications.get_theme_node();
+  expect(theme.get_background_color().alpha === 0, 'Alt+Tab hides its glass');
+  expect(theme.get_box_shadow() === null, 'The shadow of Alt+Tab stains its glass');
+
+  popup._select(0, 0);
+  const { _thumbnails: windows } = popup;
+  await followUntil(
+    (glass) => windows.opacity === 255 && glass._capture,
+    'the windows of the application',
+    windows,
+  );
+
+  popup.fadeAndDestroy();
+  await waitForFrame(() => findAllGlass().length === count, 'Alt+Tab and its glass to go away');
+  await closeWindows();
+}
+
 /** Fails if a click or a drop anywhere would hit glass instead of a surface or a window. */
 function expectNoObstruction(situation) {
   const { width, height } = global.stage;
@@ -153,41 +197,42 @@ async function showsTheWorkspaceThatIsBehindIt() {
   await waitForFrame(() => !isSwitching(), 'the first workspace');
 }
 
-/** The shapes of the surfaces that are always there, by the setting that gives them glass. */
-function getShapes() {
-  return {
+/** The areas whose surfaces have glass, among those that are always there. */
+function getGlassyAreas() {
+  const shapes = {
     panel: Main.panel,
     dock: getDockShape().shape,
     menu: quickSettings.menu.box,
     notification: Main.osdWindowManager._osdWindows[0]._hbox,
   };
+  const isGlassy = (area) => shapes[area].has_style_class_name('aurora-glass');
+  const areas = Object.keys(shapes).filter(isGlassy);
+  return getOverviewWallpapers().length > 0 ? [...areas, 'overview'] : areas;
 }
 
 function expectGlass(expected, reason) {
-  for (const [area, shape] of Object.entries(getShapes())) {
-    const wanted = expected.includes(area);
-    const isTransparent = shape.has_style_class_name('aurora-glass');
-    expect(isTransparent === wanted, `${area} has ${wanted ? 'no ' : ''}glass ${reason}`);
-  }
+  const areas = getGlassyAreas().join(', ');
+  expect(areas === expected.join(', '), `Glass is only in these areas ${reason}: ${areas}`);
 }
 
 async function followsItsSettings() {
-  const areas = Object.keys(getShapes());
-  for (const area of areas) {
+  const glass = await waitForFrame(() => findGlass(panelBox), 'the glass of the top bar');
+  for (const area of AREAS) {
     const key = `shell-background-effects-${area}`;
+    await waitForFrame(() => glass._capture, 'the blur of the top bar');
     changeSettings({ [key]: false });
-    const others = areas.filter((other) => other !== area);
+    const others = AREAS.filter((other) => other !== area);
     expectGlass(others, `without ${key}`);
+    expect(glass._capture || area === 'panel', `Without ${key}, the top bar started again`);
     changeSettings({ [key]: true });
   }
 
-  const glass = findGlass(panelBox);
   const { radius } = glass._look;
   changeSettings({ 'shell-background-effects-style': 'glassy' });
   expect(glass._look.radius < radius, 'The style did not change the glass');
   await waitForFrame(() => glass._capture?.image.radius < radius, 'the new blur');
   changeSettings({ 'shell-background-effects-style': 'frosty' });
-  expectGlass(areas, 'with every setting on');
+  expectGlass(AREAS, 'with every setting on');
 }
 
 async function blursTheWindowsThatAsk() {
@@ -215,7 +260,7 @@ async function isOpaqueInHighContrast() {
     accessibility.reset('high-contrast');
   }
   await waitForFrame(() => !settings.high_contrast, 'the normal contrast');
-  expectGlass(Object.keys(getShapes()), 'after the high contrast');
+  expectGlass(AREAS, 'after the high contrast');
 }
 
 async function savesPowerWithoutTheBlur() {
@@ -236,20 +281,48 @@ async function savesPowerWithoutTheBlur() {
   await waitForFrame(() => glass._capture, 'the blur to return');
 }
 
+/** What would grow each time that the module forgets something other than its glass. */
+function countReferences(popup) {
+  const { overviewGroup, _bgManagers: wallpapers } = Main.layoutManager;
+  const { controls } = Main.overview._overview;
+  const handlers = [
+    [popup, 'child-added'],
+    [Main.uiGroup, 'child-added'],
+    [Main.messageTray._bannerBin, 'child-added'],
+    [controls._stateAdjustment, 'notify'],
+  ].map(([object, signalId]) => {
+    const count = GObject.signal_handlers_block_matched(object, { signalId });
+    GObject.signal_handlers_unblock_matched(object, { signalId });
+    return count;
+  });
+  return [
+    `${wallpapers[0]._backgroundSource._useCount} users of the wallpaper`,
+    `${overviewGroup.get_n_children()} children of the overview`,
+    `${handlers} handlers`,
+  ].join(', ');
+}
+
 async function leavesNothingBehind() {
+  await openWindow();
+  const popup = openAltTab();
   let count = 0;
+  let references = '';
   for (let cycle = 0; cycle < 10; cycle++) {
     changeSettings({ [MODULE_KEY]: false });
     // The dock keeps its own, hidden.
     const left = findAllGlass();
     expect(left.length === 1 && !left[0].visible, `${left.length} pieces of glass are left`);
     expectGlass([], 'without the module');
+    const previous = references;
+    references = countReferences(popup);
+    expect(!previous || references === previous, `There are ${references}, not ${previous}`);
     changeSettings({ [MODULE_KEY]: true });
     const { length } = findAllGlass();
     expect(!count || length === count, `${length} pieces of glass came back instead of ${count}`);
     count = length;
   }
-  await waitForLayout();
+  popup.destroy();
+  await closeWindows();
 }
 
 export function run() {
@@ -260,6 +333,7 @@ export function run() {
     coversTheClipboardPanel,
     followsBanners,
     followsOnScreenDisplays,
+    followsAltTab,
     leavesTheInputToTheShell,
     showsTheWorkspaceThatIsBehindIt,
     followsItsSettings,

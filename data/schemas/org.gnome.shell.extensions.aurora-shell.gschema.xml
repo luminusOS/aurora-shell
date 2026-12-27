@@ -102,6 +102,14 @@
       <default>false</default>
       <summary>Glass in notifications and on-screen displays</summary>
     </key>
+    <key name="shell-background-effects-switcher" type="b">
+      <default>false</default>
+      <summary>Glass in Alt+Tab and similar switchers</summary>
+    </key>
+    <key name="shell-background-effects-overview" type="b">
+      <default>false</default>
+      <summary>Blurred wallpaper behind the overview</summary>
+    </key>
     <key name="shell-background-effects-window" type="b">
       <default>false</default>
       <summary>Same blur in the windows that ask for one</summary>

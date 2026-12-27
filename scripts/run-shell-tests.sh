@@ -43,7 +43,8 @@ extra_monitors_for() {
   case "$1" in
     */capture/captureTools.test.js|*/clipboard/clipboardHistory.test.js) echo 1 ;;
     */dock/monitors.test.js) echo 2 ;;
-    */wiggleCursor/monitors.test.js|*/theme/materialScales.test.js|*/theme/materialDock.test.js) echo 1 ;;
+    */wiggleCursor/monitors.test.js) echo 1 ;;
+    */theme/materialScales.test.js|*/theme/materialDock.test.js|*/theme/materialOverview.test.js) echo 1 ;;
     *) echo 0 ;;
   esac
 }

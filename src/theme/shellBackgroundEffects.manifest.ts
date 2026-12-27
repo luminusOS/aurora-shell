@@ -64,6 +64,18 @@ export const manifest: ModuleManifest = {
       type: 'switch',
     },
     {
+      key: 'shell-background-effects-switcher',
+      title: _('Window Switcher'),
+      subtitle: _('Use the glass in Alt+Tab and similar switchers'),
+      type: 'switch',
+    },
+    {
+      key: 'shell-background-effects-overview',
+      title: _('Overview'),
+      subtitle: _('Show the blurred wallpaper behind the overview'),
+      type: 'switch',
+    },
+    {
       key: 'shell-background-effects-window',
       title: _('Windows'),
       subtitle: _('Use the same blur in the applications that ask for one'),

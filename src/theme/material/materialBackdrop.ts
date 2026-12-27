@@ -97,9 +97,6 @@ export class MaterialBackdrop extends Clutter.Actor {
 
   /** Changes the look, or hides the glass when it is null. */
   setLook(look: MaterialLook | null): void {
-    const { radius, tintOpacity } = this._look || {};
-    if (look?.radius === radius && look?.tintOpacity === tintOpacity) return;
-
     this.hide();
     this._look = look;
     if (look) this._shape.add_style_class_name(GLASS_CLASS);

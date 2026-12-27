@@ -25,16 +25,18 @@ const GLASS_EVERYWHERE = {
   'shell-background-effects-dock': true,
   'shell-background-effects-menu': true,
   'shell-background-effects-notification': true,
+  'shell-background-effects-switcher': true,
+  'shell-background-effects-overview': true,
   'dock-always-show': true,
 };
 
 /** Runs each scenario on the desktop, with glass on every surface and other settings. */
 export async function runGlassScenarios(scenarios, settings = {}) {
   await waitForExtension(EXTENSION_UUID);
-  await ensureOverviewHidden();
   const interfaceSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
   interfaceSettings.set_boolean('enable-hot-corners', false);
   await runScenarios(scenarios, async (scenario) => {
+    await ensureOverviewHidden();
     changeSettings({ ...GLASS_EVERYWHERE, ...settings });
     await waitForLayout();
     await scenario();
@@ -57,6 +59,12 @@ export async function loadGlass() {
   );
   const pipelines = createGlassPipelines(global.stage.context.get_backend().get_cogl_context());
   return (target, shape = target) => new MaterialBackdrop(pipelines, target, shape);
+}
+
+/** The blurred wallpapers behind the overview, one for each monitor. */
+export function getOverviewWallpapers() {
+  const [first] = Main.layoutManager.overviewGroup.get_children();
+  return first.name === 'aurora-overview-blur' ? first.get_children() : [];
 }
 
 /** Counts the copies of the screen that every glass makes. */

@@ -12,9 +12,17 @@ import {
   type MaterialStyle,
 } from '~/theme/material/materialSpec.internal.ts';
 
-export type MaterialArea = 'panel' | 'dock' | 'menu' | 'notification' | 'window';
+export type MaterialArea =
+  | 'panel'
+  | 'dock'
+  | 'menu'
+  | 'notification'
+  | 'switcher'
+  | 'overview'
+  | 'window';
 
 type Surface = { setLook(look: MaterialLook | null): void };
+type SurfaceState = { area: MaterialArea; look: MaterialLook | null };
 
 const SETTINGS = 'shell-background-effects';
 
@@ -23,7 +31,7 @@ const MIN_PLAIN_OPACITY = 0.76;
 
 /** Gives glass to the surfaces of each area, as the settings, contrast and power profile allow. */
 export class Material {
-  private readonly _surfaces = new Map<Surface, MaterialArea>();
+  private readonly _surfaces = new Map<Surface, SurfaceState>();
   private readonly _glasses = new Map<Clutter.Actor, MaterialBackdrop>();
   private readonly _pipelines = createGlassPipelines(
     global.stage.context.get_backend().get_cogl_context(),
@@ -47,8 +55,9 @@ export class Material {
 
   /** Gives the surface its look now and after each change, or null when it has to be plain. */
   add(area: MaterialArea, surface: Surface): void {
-    this._surfaces.set(surface, area);
-    surface.setLook(this._getLook(area));
+    const look = this._getLook(area);
+    this._surfaces.set(surface, { area, look });
+    surface.setLook(look);
   }
 
   /** Puts glass below `target`, shaped like the background of `shape`, for as long as it lives. */
@@ -65,7 +74,14 @@ export class Material {
   }
 
   private _sync(): void {
-    for (const [surface, area] of this._surfaces) surface.setLook(this._getLook(area));
+    for (const [surface, state] of this._surfaces) {
+      const look = this._getLook(state.area);
+      const { radius, tintOpacity } = state.look || {};
+      if (look?.radius === radius && look?.tintOpacity === tintOpacity) continue;
+
+      state.look = look;
+      surface.setLook(look);
+    }
   }
 
   private _getLook(area: MaterialArea): MaterialLook | null {

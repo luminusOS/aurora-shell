@@ -83,11 +83,15 @@ The DevTool preferences migration was checked on 2026-11-19. The production ZIP 
 
 ## Frosted Glass
 
-Frosted Glass is off by default. Once it is on, the top bar and the dock have glass, while menus, notifications and on-screen displays, and the blur of windows have switches of their own that are off by default. High Contrast makes every surface opaque, and Power Saver leaves only the tint, without copying the screen. Neither changes a setting.
+Frosted Glass is off by default. Once it is on, the top bar and the dock have glass, while menus, notifications and on-screen displays, Alt+Tab, the overview, and the blur of windows have switches of their own that are off by default. High Contrast makes every surface opaque, and Power Saver leaves only the tint, without copying the screen. Neither changes a setting.
 
 `Material` belongs to the scope of the module that uses it, Frosted Glass or the dock, and follows the settings, `Gio.PowerProfileMonitor` and `St.Settings`. It holds one `MaterialBackdrop` for each surface, an actor that takes no input and sits right below the surface as its sibling. It destroys them with the scope, or with the surface if that comes first. Nothing is reparented and no prototype is patched.
 
 While mapped, a backdrop owns a `MaterialCaptureRequest` and a `MaterialWindowSources`, whose signals and copies of the screen it drops when it is unmapped. A copy is allowed only in a frame that repaints the whole region, which the request asks for and then grants once. The painted clip never grants one, because Mutter's buffer-age history repair expands it independently of source damage.
+
+The module watches the children of the Shell's `uiGroup` and of the bin of its banners to find the surfaces that come and go, and the children of each switcher while it is open. `disable()` drops these handlers.
+
+The overview hides the desktop, so its glass has nothing to copy. `OverviewBlur` adds a `BackgroundManager` of the Shell for each monitor at the bottom of `overviewGroup`, blurred with `Shell.BlurEffect` like the lock screen, and removes them with the scope or when the glass goes away.
 
 For windows, the module only changes the parameters of the blur that Mutter draws for clients of `ext-background-effect-v1`, and gives the previous ones back when it is disabled.
 
