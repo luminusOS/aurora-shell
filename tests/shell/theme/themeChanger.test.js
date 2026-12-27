@@ -1,116 +1,80 @@
-/* eslint camelcase: ["error", { properties: "never", allow: ["^script_"] }] */
-
 import Gio from 'gi://Gio';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
+
 import {
   EXTENSION_UUID,
+  expect,
   getAuroraSettings,
-  waitForCondition,
+  runScenarios,
   waitForExtension,
+  waitForFrame,
   waitForModuleState,
 } from '../support/testUtils.js';
 
-export var METRICS = {};
+const MODULE_KEY = 'module-theme-changer';
 
-export function init() {
-  Scripting.defineScriptEvent('lifecycleOk', 'enable/disable cycle completed without crash');
-  Scripting.defineScriptEvent(
-    'defaultIntercepted',
-    '"default" color-scheme forced to prefer-light',
-  );
-  Scripting.defineScriptEvent(
-    'toggleWritesPreferLight',
-    'Dark Style toggle turned off writes prefer-light in one screen transition',
-  );
+const settings = getAuroraSettings();
+const interfaceSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
+const { screenTransition } = Main.layoutManager;
+let toggle = null;
+let schemes = [];
+
+async function setScheme(scheme) {
+  interfaceSettings.set_string('color-scheme', scheme);
+  await waitForFrame(() => toggle.checked === (scheme === 'prefer-dark'), 'the toggle to follow');
+  schemes = [];
+}
+
+async function setEnabled(enabled) {
+  settings.set_boolean(MODULE_KEY, enabled);
+  await waitForModuleState(settings, MODULE_KEY, 'theme-changer', enabled);
+}
+
+async function turnsTheDefaultIntoLight() {
+  interfaceSettings.set_string('color-scheme', 'default');
+  await waitForFrame(() => schemes.includes('prefer-light'), 'the default scheme to become light');
+}
+
+async function changesOnceForEachClick() {
+  await setScheme('prefer-dark');
+  toggle.emit('clicked', 0);
+  expect(screenTransition.visible, 'The screen does not fade to the light style');
+  await waitForFrame(() => !toggle.checked, 'the dark style to be off');
+  toggle.emit('clicked', 0);
+  await waitForFrame(() => toggle.checked, 'the dark style to be on');
+  expect(schemes.join() === 'prefer-light,prefer-dark', `Two clicks set ${schemes}`);
+}
+
+async function leavesTheToggleAsItWas() {
+  await setScheme('prefer-dark');
+  await setEnabled(false);
+  toggle.emit('clicked', 0);
+  await waitForFrame(() => !toggle.checked, 'the dark style to be off');
+  expect(schemes.join() === 'default', `Without the module, a click sets ${schemes}`);
 }
 
 export async function run() {
   await waitForExtension(EXTENSION_UUID);
+  toggle = await waitForFrame(
+    () => Main.panel.statusArea.quickSettings._darkMode?.quickSettingsItems[0],
+    'the Dark Style toggle of the Shell',
+  );
+  const scheme = interfaceSettings.get_string('color-scheme');
+  const changedId = interfaceSettings.connect('changed::color-scheme', () =>
+    schemes.push(interfaceSettings.get_string('color-scheme')),
+  );
 
-  const auroraSettings = getAuroraSettings();
-  const desktopSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
-
-  await Scripting.waitLeisure();
-
-  auroraSettings.set_boolean('module-theme-changer', false);
-  await waitForModuleState(auroraSettings, 'module-theme-changer', 'theme-changer', false);
-
-  auroraSettings.set_boolean('module-theme-changer', true);
-  await waitForModuleState(auroraSettings, 'module-theme-changer', 'theme-changer', true);
-
-  Scripting.scriptEvent('lifecycleOk');
-
-  const originalScheme = desktopSettings.get_string('color-scheme');
-
-  desktopSettings.set_string('color-scheme', 'default');
-  await waitForCondition({
-    evaluate: () => desktopSettings.get_string('color-scheme') === 'prefer-light',
-    signals: [[desktopSettings, 'changed::color-scheme']],
-    description: 'ThemeChanger to intercept the default color scheme',
-  });
-
-  const intercepted = desktopSettings.get_string('color-scheme');
-  if (intercepted !== 'prefer-light') {
-    desktopSettings.set_string('color-scheme', originalScheme);
-    throw new Error(
-      `Expected ThemeChanger to intercept "default" and set "prefer-light", got "${intercepted}"`,
+  try {
+    await runScenarios(
+      [turnsTheDefaultIntoLight, changesOnceForEachClick, leavesTheToggleAsItWas],
+      async (scenario) => {
+        await setEnabled(true);
+        schemes = [];
+        await scenario();
+      },
     );
+  } finally {
+    interfaceSettings.disconnect(changedId);
+    interfaceSettings.set_string('color-scheme', scheme);
   }
-
-  Scripting.scriptEvent('defaultIntercepted');
-
-  desktopSettings.set_string('color-scheme', 'prefer-dark');
-  await Scripting.waitLeisure();
-
-  const writtenSchemes = [];
-  const changedId = desktopSettings.connect('changed::color-scheme', () => {
-    writtenSchemes.push(desktopSettings.get_string('color-scheme'));
-  });
-
-  const darkModeToggle = Main.panel.statusArea.quickSettings._darkMode.quickSettingsItems[0];
-  darkModeToggle.emit('clicked', 0);
-  const transitionRanOnClick = Main.layoutManager.screenTransition.visible;
-  await Scripting.waitLeisure();
-
-  desktopSettings.disconnect(changedId);
-  desktopSettings.set_string('color-scheme', originalScheme);
-  await Scripting.waitLeisure();
-
-  if (writtenSchemes.join(',') !== 'prefer-light') {
-    throw new Error(
-      `Expected Dark Style toggle to write only "prefer-light", got "${writtenSchemes.join(',')}"`,
-    );
-  }
-
-  if (!transitionRanOnClick)
-    throw new Error('Dark Style toggle did not run the screen transition when turning dark off');
-
-  Scripting.scriptEvent('toggleWritesPreferLight');
-}
-
-let _lifecycleOk = false;
-let _defaultIntercepted = false;
-let _toggleWritesPreferLight = false;
-
-export function script_lifecycleOk() {
-  _lifecycleOk = true;
-}
-
-export function script_defaultIntercepted() {
-  _defaultIntercepted = true;
-}
-
-export function script_toggleWritesPreferLight() {
-  _toggleWritesPreferLight = true;
-}
-
-export function finish() {
-  if (!_toggleWritesPreferLight)
-    throw new Error('Dark Style toggle did not write prefer-light directly');
-  if (!_lifecycleOk) throw new Error('ThemeChanger enable/disable cycle crashed the shell');
-  if (!_defaultIntercepted)
-    throw new Error(
-      'ThemeChanger did not intercept "default" color-scheme and force it to prefer-light',
-    );
 }
