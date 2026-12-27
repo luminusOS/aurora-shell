@@ -1,9 +1,11 @@
 import Clutter from 'gi://Clutter';
+import GObject from 'gi://GObject';
 import St from 'gi://St';
+import type { ScreenshotUI } from 'resource:///org/gnome/shell/ui/screenshot.js';
 import { Slider } from 'resource:///org/gnome/shell/ui/slider.js';
-
+import type { AnnotationModel, AnnotationTool } from '~/capture/annotationModel.ts';
+import { CaptureToolbarPositioner } from '~/capture/captureToolbarPositioner.ts';
 import { gettext as _ } from '~/shared/i18n.ts';
-import type { AnnotationTool } from '~/capture/annotationModel.ts';
 import { createIcon } from '~/shared/icons.ts';
 
 export const CAPTURE_COLORS = [
@@ -15,10 +17,9 @@ export const CAPTURE_COLORS = [
   '#44cc44',
   '#4488ff',
   '#aa44ff',
-] as const;
-export const CAPTURE_WIDTH_MIN = 1;
-export const CAPTURE_WIDTH_MAX = 16;
-const TOOLS: ReadonlyArray<{ tool: AnnotationTool; icon: string; label: string }> = [
+];
+
+export const CAPTURE_TOOLS: ReadonlyArray<{ tool: AnnotationTool; icon: string; label: string }> = [
   { tool: 'select', icon: 'selection-opaque-3-symbolic', label: _('Selection') },
   { tool: 'pointer', icon: 'pointer-primary-click-symbolic', label: _('Pointer') },
   { tool: 'freehand', icon: 'document-edit-symbolic', label: _('Freehand') },
@@ -30,11 +31,10 @@ const TOOLS: ReadonlyArray<{ tool: AnnotationTool; icon: string; label: string }
   { tool: 'stamp', icon: 'one-circle-symbolic', label: _('Numbered marker') },
 ];
 
-export type CaptureToolbarCallbacks = {
-  beginDrag(handle: St.Button, x: number, y: number): void;
-  moveDrag(x: number, y: number): void;
-  releaseDrag(x: number, y: number): void;
-  cancelDrag(): void;
+const WIDTH_MIN = 1;
+const WIDTH_MAX = 16;
+
+type ToolbarActions = {
   selectTool(tool: AnnotationTool): void;
   selectColor(color: string): void;
   setWidth(width: number): void;
@@ -42,63 +42,104 @@ export type CaptureToolbarCallbacks = {
   clear(): void;
 };
 
-export type CaptureToolbarActors = {
-  actor: St.BoxLayout;
-  toolButtons: Map<AnnotationTool, St.Button>;
-  colorButtons: Map<string, St.Button>;
-  widthSlider: Slider;
-};
+export class CaptureToolbar extends St.BoxLayout {
+  static {
+    GObject.registerClass(this);
+  }
 
-export function createCaptureToolbar(
-  initialWidth: number,
-  callbacks: CaptureToolbarCallbacks,
-): CaptureToolbarActors {
-  const actor = new St.BoxLayout({
-    style_class: 'screenshot-ui-panel capture-tools-toolbar',
-    reactive: true,
-    x_align: Clutter.ActorAlign.CENTER,
-    y_align: Clutter.ActorAlign.START,
-    y_expand: true,
-  });
-  const toolButtons = new Map<AnnotationTool, St.Button>();
-  const colorButtons = new Map<string, St.Button>();
+  private readonly _toolButtons = new Map<AnnotationTool, St.Button>();
+  private readonly _colorButtons = new Map<string, St.Button>();
+  readonly widthSlider: Slider;
+  private readonly _positioner: CaptureToolbarPositioner;
 
-  const drag = iconButton('list-drag-handle-symbolic', _('Move toolbar'));
-  drag.add_style_class_name('capture-tools-drag-handle');
-  const dragGesture = new Clutter.PanGesture({
-    begin_threshold: 0,
-    required_button: Clutter.BUTTON_PRIMARY,
-  });
-  dragGesture.connect('recognize', () => {
-    const { x, y } = dragGesture.get_centroid_abs();
-    callbacks.beginDrag(drag, x, y);
-  });
-  dragGesture.connect('pan-update', () => {
-    const { x, y } = dragGesture.get_centroid_abs();
-    callbacks.moveDrag(x, y);
-  });
-  dragGesture.connect('end', () => {
-    const { x, y } = dragGesture.get_centroid_abs();
-    callbacks.releaseDrag(x, y);
-  });
-  dragGesture.connect('cancel', () => callbacks.cancelDrag());
-  drag.add_action(dragGesture);
-  actor.add_child(drag);
+  constructor(
+    ui: ScreenshotUI,
+    private readonly _model: AnnotationModel,
+    private readonly _actions: ToolbarActions,
+  ) {
+    super({ style_class: 'screenshot-ui-panel capture-tools-toolbar', reactive: true });
+    this._positioner = new CaptureToolbarPositioner(ui);
+    this.add_constraint(this._positioner);
+    this._addDragHandle();
 
-  for (const [index, definition] of TOOLS.entries()) {
-    const button = iconButton(definition.icon, definition.label, true);
-    button.add_style_class_name(`capture-tools-tool-${definition.tool}`);
-    button.connect('clicked', () => callbacks.selectTool(definition.tool));
-    actor.add_child(button);
-    toolButtons.set(definition.tool, button);
-    if (index === 1) {
-      actor.add_child(separator());
+    for (const { tool, icon, label } of CAPTURE_TOOLS) {
+      const button = iconButton(icon, label, `capture-tools-tool-${tool}`);
+      button.toggle_mode = true;
+      button.connect('clicked', () => _actions.selectTool(tool));
+      this._toolButtons.set(tool, button);
+      this.add_child(button);
+      if (tool === 'pointer') this._addSeparator();
+    }
+    this._addSeparator();
+
+    for (const color of CAPTURE_COLORS) this._addColorButton(color);
+    this._addSeparator();
+
+    this.widthSlider = this._createWidthSlider();
+    this.add_child(this.widthSlider);
+    this._addSeparator();
+
+    const undo = iconButton('edit-undo-symbolic', _('Undo'));
+    undo.connect('clicked', () => _actions.undo());
+    this.add_child(undo);
+
+    const clear = iconButton('user-trash-symbolic', _('Clear annotations'));
+    clear.connect('clicked', () => _actions.clear());
+    this.add_child(clear);
+
+    this.sync();
+  }
+
+  /** Shows which tool and color are selected. */
+  sync(): void {
+    for (const [tool, button] of this._toolButtons) button.checked = tool === this._model.tool;
+
+    for (const [color, button] of this._colorButtons) {
+      button.checked = color === this._model.color;
+      button.style = button.checked ? `border-color: ${color};` : '';
     }
   }
 
-  actor.add_child(separator());
+  /** Follows the selected area, unless the user moves the toolbar. */
+  resetPosition(): void {
+    this._positioner.moveTo(null);
+  }
 
-  for (const color of CAPTURE_COLORS) {
+  private _addDragHandle(): void {
+    const handle = iconButton(
+      'list-drag-handle-symbolic',
+      _('Move toolbar'),
+      'capture-tools-drag-handle',
+    );
+    const gesture = new Clutter.PanGesture({
+      begin_threshold: 0,
+      required_button: Clutter.BUTTON_PRIMARY,
+    });
+    let startX = 0;
+    let startY = 0;
+    let grab: Clutter.Grab | null = null;
+
+    gesture.connect('recognize', () => {
+      [startX, startY] = this.get_transformed_position();
+      grab = global.stage.grab(handle);
+      handle.set_cursor_type(Clutter.CursorType.GRABBING);
+    });
+    gesture.connect('pan-update', () => {
+      const offset = gesture.get_accumulated_delta_abs();
+      this._positioner.moveTo({ x: startX + offset.get_x(), y: startY + offset.get_y() });
+    });
+    const stop = () => {
+      handle.set_cursor_type(Clutter.CursorType.INHERIT);
+      grab?.dismiss();
+      grab = null;
+    };
+    gesture.connect('end', stop);
+    gesture.connect('cancel', stop);
+    handle.add_action(gesture);
+    this.add_child(handle);
+  }
+
+  private _addColorButton(color: string): void {
     const button = new St.Button({
       style_class: 'capture-tools-ring-button',
       accessible_name: `${_('Annotation color')}: ${color}`,
@@ -109,49 +150,32 @@ export function createCaptureToolbar(
       toggle_mode: true,
       can_focus: true,
     });
-    button.connect('clicked', () => callbacks.selectColor(color));
-    actor.add_child(button);
-    colorButtons.set(color, button);
+    button.connect('clicked', () => this._actions.selectColor(color));
+    this._colorButtons.set(color, button);
+    this.add_child(button);
   }
 
-  actor.add_child(separator());
+  private _createWidthSlider(): Slider {
+    const slider = new Slider((this._model.width - WIDTH_MIN) / (WIDTH_MAX - WIDTH_MIN));
+    slider.add_style_class_name('capture-tools-width-slider');
+    slider.accessible_name = _('Annotation width');
+    slider.y_align = Clutter.ActorAlign.CENTER;
+    slider.connect('notify::value', () =>
+      this._actions.setWidth(Math.round(WIDTH_MIN + slider.value * (WIDTH_MAX - WIDTH_MIN))),
+    );
+    return slider;
+  }
 
-  const boundedWidth = Math.max(CAPTURE_WIDTH_MIN, Math.min(CAPTURE_WIDTH_MAX, initialWidth));
-  const widthSlider = new Slider(
-    (boundedWidth - CAPTURE_WIDTH_MIN) / (CAPTURE_WIDTH_MAX - CAPTURE_WIDTH_MIN),
-  );
-  widthSlider.add_style_class_name('capture-tools-width-slider');
-  widthSlider.accessible_name = _('Annotation width');
-  widthSlider.y_align = Clutter.ActorAlign.CENTER;
-  widthSlider.connect('notify::value', () =>
-    callbacks.setWidth(
-      CAPTURE_WIDTH_MIN + widthSlider.value * (CAPTURE_WIDTH_MAX - CAPTURE_WIDTH_MIN),
-    ),
-  );
-  actor.add_child(widthSlider);
-  actor.add_child(separator());
-
-  const undo = iconButton('edit-undo-symbolic', _('Undo'));
-  undo.connect('clicked', callbacks.undo);
-  actor.add_child(undo);
-
-  const clear = iconButton('user-trash-symbolic', _('Clear annotations'));
-  clear.connect('clicked', callbacks.clear);
-  actor.add_child(clear);
-
-  return { actor, toolButtons, colorButtons, widthSlider };
+  private _addSeparator(): void {
+    this.add_child(new St.Widget({ style_class: 'capture-tools-separator', y_expand: true }));
+  }
 }
 
-export function iconButton(icon: string, label: string, toggle = false): St.Button {
+export function iconButton(icon: string, label: string, styleClass = ''): St.Button {
   return new St.Button({
-    style_class: 'screenshot-ui-type-button capture-tools-button',
+    style_class: `screenshot-ui-type-button capture-tools-button ${styleClass}`,
     child: createIcon(icon),
     accessible_name: label,
-    toggle_mode: toggle,
     can_focus: true,
   });
-}
-
-function separator(): St.Widget {
-  return new St.Widget({ style_class: 'capture-tools-separator', y_expand: true });
 }

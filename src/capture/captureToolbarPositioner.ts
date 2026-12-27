@@ -1,162 +1,72 @@
 import Clutter from 'gi://Clutter';
-import type St from 'gi://St';
+import GObject from 'gi://GObject';
+import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import type { ScreenshotUI } from 'resource:///org/gnome/shell/ui/screenshot.js';
+import type { Point } from '~/capture/annotationModel.ts';
+import { CAPTURE_MARGIN, placeToolbar } from '~/capture/capturePlacement.ts';
+import { getStageRectangle, type Rectangle, type Size } from '~/shared/geometry.ts';
 
-import type { Geometry, ScreenshotUi } from './screenshotUiAdapter.ts';
-import { calculateToolbarTranslation, findMonitorForSelection } from './toolbarPlacement.ts';
+/** Keeps the toolbar next to the selected area, or where the user dragged it. */
+export class CaptureToolbarPositioner extends Clutter.Constraint {
+  static {
+    GObject.registerClass(this);
+  }
 
-type ToolbarDrag = {
-  pointerX: number;
-  pointerY: number;
-  toolbarX: number;
-  toolbarY: number;
-  baseX: number;
-  baseY: number;
-};
+  private _dragged: Point | null = null;
 
-export class CaptureToolbarPositioner {
-  private _drag: ToolbarDrag | null = null;
-  private _grab: Clutter.Grab | null = null;
-  private _draggedByUser = false;
+  constructor(private readonly _ui: ScreenshotUI) {
+    super();
+  }
 
-  constructor(
-    private _ui: ScreenshotUi,
-    private _toolbar: St.BoxLayout,
-  ) {}
+  /** Moves the toolbar to a point on the stage, or back next to the selected area. */
+  moveTo(position: Point | null): void {
+    this._dragged = position;
+    this.get_actor()?.queue_relayout();
+  }
 
-  beginDrag(handle: St.Button, pointerX: number, pointerY: number): void {
-    const [toolbarX, toolbarY] = this._toolbar.get_transformed_position();
-    this._drag = {
-      pointerX,
-      pointerY,
-      toolbarX,
-      toolbarY,
-      baseX: toolbarX - this._toolbar.translation_x,
-      baseY: toolbarY - this._toolbar.translation_y,
+  override vfunc_update_allocation(toolbar: Clutter.Actor, box: Clutter.ActorBox): void {
+    const { primaryMonitor } = Main.layoutManager;
+    if (!primaryMonitor) return;
+
+    const [, , width, height] = toolbar.get_preferred_size();
+    const { x, y } = this._findPosition({ width, height }, primaryMonitor);
+    // The parent of the toolbar covers the primary monitor.
+    box.init_rect(
+      Math.round(x) - primaryMonitor.x,
+      Math.round(y) - primaryMonitor.y,
+      width,
+      height,
+    );
+  }
+
+  private _findPosition(toolbar: Size, primaryMonitor: Rectangle): Point {
+    if (this._dragged) {
+      const { x, y } = this._dragged;
+      const monitor = getMonitorFor({ x, y, ...toolbar });
+      return {
+        x: Math.clamp(x, monitor.x, monitor.x + monitor.width - toolbar.width),
+        y: Math.clamp(y, monitor.y, monitor.y + monitor.height - toolbar.height),
+      };
+    }
+
+    if (this._ui._selectionButton.checked) {
+      const [x, y, width, height] = this._ui._areaSelector.getGeometry();
+      const selection = { x, y, width, height };
+      const panel = getStageRectangle(this._ui._panel);
+      return placeToolbar(toolbar, selection, getMonitorFor(selection), panel);
+    }
+
+    return {
+      x: primaryMonitor.x + (primaryMonitor.width - toolbar.width) / 2,
+      y: primaryMonitor.y + CAPTURE_MARGIN,
     };
-
-    this._grab?.dismiss();
-    this._grab = global.stage.grab(handle);
-    global.stage.get_grab_actor()?.set_cursor_type(Clutter.CursorType.GRABBING);
   }
+}
 
-  moveDrag(pointerX: number, pointerY: number): void {
-    const monitor = Main.layoutManager.primaryMonitor;
-    if (!this._drag || !monitor) return;
-
-    const extents = this._toolbar.get_transformed_extents();
-    const desiredX = this._drag.toolbarX + pointerX - this._drag.pointerX;
-    const desiredY = this._drag.toolbarY + pointerY - this._drag.pointerY;
-    const x = Math.max(
-      monitor.x,
-      Math.min(desiredX, monitor.x + monitor.width - extents.get_width()),
-    );
-    const y = Math.max(
-      monitor.y,
-      Math.min(desiredY, monitor.y + monitor.height - extents.get_height()),
-    );
-
-    this._toolbar.translation_x = Math.round(x - this._drag.baseX);
-    this._toolbar.translation_y = Math.round(y - this._drag.baseY);
-  }
-
-  releaseDrag(pointerX: number, pointerY: number): void {
-    if (!this._drag) return;
-
-    this.moveDrag(pointerX, pointerY);
-    this._draggedByUser = true;
-    this.endDrag();
-  }
-
-  cancelDrag(): void {
-    this.endDrag();
-  }
-
-  endDrag(): void {
-    this._drag = null;
-
-    if (this._grab) {
-      global.stage.get_grab_actor()?.set_cursor_type(Clutter.CursorType.INHERIT);
-    }
-
-    this._grab?.dismiss();
-    this._grab = null;
-  }
-
-  sync(portalMode: boolean): void {
-    if (!this._toolbar.visible || !this._toolbar.mapped || this._draggedByUser) return;
-
-    const selection = this._getSelection(portalMode);
-    if (!selection) {
-      this._resetTranslation();
-      return;
-    }
-
-    const [x, y, width, height] = selection;
-    const selectionRectangle = { x, y, width, height };
-    const monitor = findMonitorForSelection(
-      selectionRectangle,
-      Main.layoutManager.monitors || [],
-      Main.layoutManager.primaryIndex,
-    );
-    if (!monitor) {
-      this._resetTranslation();
-      return;
-    }
-
-    const [stageX, stageY] = this._toolbar.get_transformed_position();
-    const panelExtents = this._ui._panel.get_transformed_extents();
-    const translation = calculateToolbarTranslation({
-      monitor,
-      selection: selectionRectangle,
-      protectedArea: {
-        x: panelExtents.get_x(),
-        y: panelExtents.get_y(),
-        width: panelExtents.get_width(),
-        height: panelExtents.get_height(),
-      },
-      toolbar: {
-        width: this._toolbar.width,
-        height: this._toolbar.height,
-        stageX,
-        stageY,
-        translationX: this._toolbar.translation_x,
-        translationY: this._toolbar.translation_y,
-      },
-      margin: 12,
-    });
-    if (!translation) return;
-
-    this._toolbar.translation_x = translation.x;
-    this._toolbar.translation_y = translation.y;
-  }
-
-  reset(): void {
-    this.endDrag();
-    this._draggedByUser = false;
-    this._resetTranslation();
-  }
-
-  handleMonitorsChanged(): void {
-    this.endDrag();
-    this._resetTranslation();
-  }
-
-  destroy(): void {
-    this.endDrag();
-  }
-
-  private _getSelection(portalMode: boolean): Geometry | null {
-    if (portalMode || !this._ui._shotButton.checked || !this._ui._selectionButton.checked) {
-      return null;
-    }
-
-    const selection = this._ui._areaSelector.getGeometry();
-    return selection[2] > 0 && selection[3] > 0 ? selection : null;
-  }
-
-  private _resetTranslation(): void {
-    this._toolbar.translation_x = 0;
-    this._toolbar.translation_y = 0;
-  }
+/** The monitor that shows most of the rectangle. */
+export function getMonitorFor(rectangle: Rectangle): Rectangle {
+  const { display } = global;
+  const index = display.get_monitor_index_for_rect(new Mtk.Rectangle(rectangle));
+  return display.get_monitor_geometry(index);
 }

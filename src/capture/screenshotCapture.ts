@@ -1,306 +1,174 @@
 import Clutter from 'gi://Clutter';
-import Cogl from 'gi://Cogl';
-import type GdkPixbuf from 'gi://GdkPixbuf';
+import type Cogl from 'gi://Cogl';
 import Gio from 'gi://Gio';
-import GLib from 'gi://GLib';
+import type GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
-import { gettext as _ } from '~/shared/i18n.ts';
-import { OutputAnnotationCanvas } from '~/capture/annotationCanvas.ts';
-import type { Annotation, Point } from '~/capture/annotationModel.ts';
 import {
-  selectedWindow,
-  textureFromContent,
+  captureScreenshot,
   type Geometry,
-  type ScreenshotUi,
-} from '~/capture/screenshotUiAdapter.ts';
+  type ScreenshotUI,
+} from 'resource:///org/gnome/shell/ui/screenshot.js';
+import { drawAnnotations } from '~/capture/annotationDrawing.ts';
+import type { Annotation, Point } from '~/capture/annotationModel.ts';
+import { callAsync } from '~/core/callAsync.ts';
+import { getStageRectangle, type Rectangle, type Size } from '~/shared/geometry.ts';
 
-type CursorCapture = {
-  texture: Cogl.Texture | null;
-  x: number;
-  y: number;
-  scale: number;
-};
-
-type CaptureTarget = {
+/** The image selected in the screenshot UI. */
+export type CaptureTarget = {
   texture: Cogl.Texture;
-  geometry: Geometry | null;
-  logicalOrigin: Point;
+  /** The selected part of the texture, in its own pixels. */
+  geometry: Geometry;
+  /** Texture pixels for each logical pixel. */
   scale: number;
-  cursor: CursorCapture;
+  /** Where the UI shows the image on the stage. Windows are usually shown smaller than they are. */
+  area: Rectangle;
+  /** Where the pointer is in the image, in logical pixels, if it is part of it. */
+  pointer: Point | null;
 };
 
-const CaptureOffscreenEffect = GObject.registerClass(
-  class CaptureOffscreenEffect extends Clutter.OffscreenEffect {},
-);
+// Clutter pads the texture of an offscreen effect by these many logical pixels before and after the
+// actor, for painting that does not start or end at a whole pixel.
+const EFFECT_PADDING_START = 2;
+const EFFECT_PADDING_END = 1;
 
-export type CapturedScreenshot = {
-  pixbuf: GdkPixbuf.Pixbuf;
-  origin: Point;
-  scale: number;
-};
+/** Renders its actor to a texture. */
+class OverlayEffect extends Clutter.OffscreenEffect {
+  static {
+    GObject.registerClass(this);
+  }
+}
 
-export type ScreenshotExportOptions = {
-  copy: boolean;
-  save: boolean;
-};
+export function getCaptureTarget(ui: ScreenshotUI): CaptureTarget | null {
+  return ui._windowButton.checked ? getWindowTarget(ui) : getAreaTarget(ui);
+}
 
-export async function captureScreenshot(
-  ui: ScreenshotUi,
-  playSound = true,
-): Promise<CapturedScreenshot> {
-  const target = getCaptureTarget(ui);
-  if (!target) throw new Error('No screenshot target is selected');
+function getAreaTarget(ui: ScreenshotUI): CaptureTarget | null {
+  const content = ui._stageScreenshot.content as Clutter.TextureContent | null;
+  if (!content) return null;
 
-  if (playSound)
-    global.display
-      .get_sound_player()
-      .play_from_theme('screen-capture', _('Screenshot taken'), null);
+  const [x, y, width, height] = ui._getSelectedGeometry(false);
   return {
-    pixbuf: await compositeTarget(target),
-    origin: target.logicalOrigin,
-    scale: target.scale,
+    texture: content.get_texture(),
+    geometry: ui._getSelectedGeometry(true),
+    scale: ui._scale,
+    area: { x, y, width, height },
+    pointer: ui._cursor.visible ? { x: ui._cursor.x - x, y: ui._cursor.y - y } : null,
   };
 }
 
-export async function exportAnnotatedScreenshot(
-  base: GdkPixbuf.Pixbuf,
-  annotations: readonly Annotation[],
-  transform: { origin: Point; scale: number },
-  options: ScreenshotExportOptions,
-): Promise<Gio.File | null> {
-  const annotated =
-    annotations.length === 0
-      ? base
-      : await compositeAnnotations(base, annotations, transform.origin, transform.scale);
-  const [, encoded] = annotated.save_to_bufferv('png', [], []);
-  const bytes = new GLib.Bytes(encoded);
+function getWindowTarget(ui: ScreenshotUI): CaptureTarget | null {
+  const window = ui._windowSelectors
+    .flatMap((selector) => selector.windows())
+    .find(({ checked }) => checked);
+  if (!window?.windowContent) return null;
 
-  if (options.copy)
-    St.Clipboard.get_default().set_content(St.ClipboardType.CLIPBOARD, 'image/png', bytes);
-  return options.save ? saveScreenshot(bytes) : null;
+  const texture = window.windowContent.get_texture();
+  return {
+    texture,
+    geometry: [0, 0, texture.get_width(), texture.get_height()],
+    scale: window.bufferScale,
+    area: getStageRectangle(window.child._actor),
+    pointer: ui._cursor.visible && window.getCursorTexture() ? window.cursorPoint : null,
+  };
 }
 
-export function imageContentFromPixbuf(pixbuf: GdkPixbuf.Pixbuf): St.ImageContent {
-  const rgba = pixbuf.get_n_channels() === 4 ? pixbuf : pixbuf.add_alpha(false, 0, 0, 0);
-  if (!rgba) throw new Error('Failed to prepare screenshot pixels');
-  const width = rgba.get_width();
-  const height = rgba.get_height();
-  const content = St.ImageContent.new_with_preferred_size(width, height) as St.ImageContent;
-  const coglContext = global.stage.context.get_backend().get_cogl_context();
-  if (
-    !content.set_bytes(
-      coglContext,
-      rgba.read_pixel_bytes(),
-      Cogl.PixelFormat.RGBA_8888,
-      width,
-      height,
-      rgba.get_rowstride(),
-    )
-  )
-    throw new Error('Failed to create screenshot image content');
-  return content;
-}
-
-function getCaptureTarget(ui: ScreenshotUi): CaptureTarget | null {
-  if (ui._selectionButton.checked || ui._screenButton.checked) {
-    const content = ui._stageScreenshot.get_content();
-    if (!content) return null;
-    const texture = textureFromContent(content);
-    if (!texture) return null;
-    const logicalGeometry = ui._getSelectedGeometry(false);
-    const geometry = ui._getSelectedGeometry(true);
-    const cursorTexture = textureFromContent(ui._cursor.content);
-    return {
-      texture,
-      geometry,
-      logicalOrigin: { x: logicalGeometry[0], y: logicalGeometry[1] },
-      scale: ui._scale,
-      cursor: {
-        texture: ui._cursor.visible ? cursorTexture : null,
-        x: ui._cursor.x * ui._scale,
-        y: ui._cursor.y * ui._scale,
-        scale: ui._cursorScale,
-      },
-    };
-  }
-
-  if (ui._windowButton.checked) {
-    const window = selectedWindow(ui);
-    if (!window?.windowContent) return null;
-    const texture = textureFromContent(window.windowContent);
-    if (!texture) return null;
-    const bufferRect = window.child._bufferRect;
-    const cursorTexture = textureFromContent(window.getCursorTexture());
-    return {
-      texture,
-      geometry: null,
-      logicalOrigin: { x: bufferRect.x, y: bufferRect.y },
-      scale: window.bufferScale,
-      cursor: {
-        texture: ui._cursor.visible ? cursorTexture : null,
-        x: window.cursorPoint.x * window.bufferScale,
-        y: window.cursorPoint.y * window.bufferScale,
-        scale: ui._cursorScale,
-      },
-    };
-  }
-
-  return null;
-}
-
-async function compositeTarget(target: CaptureTarget): Promise<GdkPixbuf.Pixbuf> {
-  const stream = Gio.MemoryOutputStream.new_resizable();
-  const geometry = target.geometry || [0, 0, -1, -1];
+/** Encodes the image, without the pointer and the annotations. */
+export async function encodeCaptureTarget(target: CaptureTarget): Promise<GLib.Bytes> {
+  const { texture, geometry, scale } = target;
   const [x, y, width, height] = geometry;
-  try {
-    return await new Promise<GdkPixbuf.Pixbuf>((resolve, reject) => {
+  const stream = Gio.MemoryOutputStream.new_resizable();
+  await callAsync(
+    (callback) =>
       Shell.Screenshot.composite_to_stream(
-        target.texture,
+        texture,
         x,
         y,
         width,
         height,
-        target.scale,
-        target.cursor.texture,
-        target.cursor.x,
-        target.cursor.y,
-        target.cursor.scale,
+        scale,
+        null,
+        0,
+        0,
+        1,
         stream,
-        (_source, result) => {
-          try {
-            const pixbuf = Shell.Screenshot.composite_to_stream_finish(result);
-            if (!pixbuf) throw new Error('Screenshot composition returned no image');
-            resolve(pixbuf);
-          } catch (error) {
-            reject(error);
-          }
-        },
-      );
-    });
-  } finally {
-    stream.close(null);
-  }
+        callback,
+      ),
+    (result) => Shell.Screenshot.composite_to_stream_finish(result),
+  );
+  stream.close(null);
+  return stream.steal_as_bytes();
 }
 
-async function compositeAnnotations(
-  base: GdkPixbuf.Pixbuf,
+/** Saves the image like the Shell does, with the annotations on top. */
+export async function captureAnnotatedScreenshot(
+  ui: ScreenshotUI,
+  target: CaptureTarget,
   annotations: readonly Annotation[],
-  logicalOrigin: Point,
-  scale: number,
-): Promise<GdkPixbuf.Pixbuf> {
-  const rgba = base.get_n_channels() === 4 ? base : base.add_alpha(false, 0, 0, 0);
-  if (!rgba) throw new Error('Failed to prepare screenshot pixels');
-  const width = rgba.get_width();
-  const height = rgba.get_height();
-  const imageContent = imageContentFromPixbuf(rgba);
+): Promise<Gio.File | undefined> {
+  const { texture, geometry, scale } = target;
+  const size = {
+    width: Math.ceil(geometry[2] / scale),
+    height: Math.ceil(geometry[3] / scale),
+  };
+  const overlay = renderOverlay(ui, target, size, annotations);
 
-  const logicalWidth = width / scale;
-  const logicalHeight = height / scale;
-  const container = new Clutter.Actor({
-    layout_manager: new Clutter.BinLayout(),
-    reactive: false,
-    width: logicalWidth,
-    height: logicalHeight,
-    x: logicalOrigin.x,
-    y: logicalOrigin.y,
+  // The Shell draws a pointer over the screenshot, and takes any texture for it.
+  return captureScreenshot(texture, geometry, scale, {
+    texture: overlay,
+    x: geometry[0] - EFFECT_PADDING_START * scale,
+    y: geometry[1] - EFFECT_PADDING_START * scale,
+    scale: (size.width + EFFECT_PADDING_START + EFFECT_PADDING_END) / overlay.get_width(),
   });
-  const baseActor = new Clutter.Actor({
-    content: imageContent,
-    width: logicalWidth,
-    height: logicalHeight,
+}
+
+/** Renders the pointer and the annotations over a transparent background. */
+function renderOverlay(
+  ui: ScreenshotUI,
+  { geometry, scale, area, pointer }: CaptureTarget,
+  size: Size,
+  annotations: readonly Annotation[],
+): Cogl.Texture {
+  const overlay = new Clutter.Actor({
+    ...size,
+    x: Math.round(area.x),
+    y: Math.round(area.y),
+    clip_to_allocation: true,
   });
-  const overlay = new OutputAnnotationCanvas();
-  overlay.configure(annotations, {
-    originX: logicalOrigin.x,
-    originY: logicalOrigin.y,
-    scale: 1,
+  if (pointer) {
+    const { content, width, height } = ui._cursor;
+    overlay.add_child(new Clutter.Actor({ content, ...pointer, width, height }));
+  }
+
+  const canvas = new St.DrawingArea(size);
+  canvas.connect('repaint', () => {
+    const cr = canvas.get_context();
+    const zoom = geometry[2] / scale / area.width;
+    cr.scale(zoom, zoom);
+    cr.translate(-area.x, -area.y);
+    drawAnnotations(cr, annotations);
+    cr.$dispose();
   });
-  overlay.set_size(logicalWidth, logicalHeight);
-  const effect = new CaptureOffscreenEffect();
-  container.add_effect(effect);
-  container.add_child(baseActor);
-  container.add_child(overlay);
-  global.stage.add_child(container);
-  let texture: Cogl.Texture | null;
+  overlay.add_child(canvas);
+
+  const effect = new OverlayEffect();
+  overlay.add_effect(effect);
+  global.stage.add_child(overlay);
   try {
+    // Painting a single pixel of the overlay renders all of it to the texture of the effect.
     global.stage.paint_to_content(
-      new Mtk.Rectangle({
-        x: Math.floor(logicalOrigin.x),
-        y: Math.floor(logicalOrigin.y),
-        width: Math.ceil(logicalWidth),
-        height: Math.ceil(logicalHeight),
-      }),
-      scale,
+      new Mtk.Rectangle({ x: overlay.x, y: overlay.y, width: 1, height: 1 }),
+      1,
       null,
       Clutter.PaintFlag.NONE,
     );
-    texture = effect.get_texture();
-    if (!texture) throw new Error('Failed to render the annotated screenshot texture');
+    const texture = effect.get_texture();
+    if (!texture) throw new Error('The annotations were not rendered');
+
+    return texture;
   } finally {
-    // Destroy synchronously so the container never reaches a presented frame;
-    // the grabbed Cogl texture stays alive through its own reference.
-    container.destroy();
-  }
-  return compositeTarget({
-    texture,
-    geometry: null,
-    logicalOrigin: { x: 0, y: 0 },
-    scale: 1,
-    cursor: { texture: null, x: 0, y: 0, scale: 1 },
-  });
-}
-
-function saveScreenshot(bytes: GLib.Bytes): Gio.File | null {
-  const lockdown = new Gio.Settings({ schema_id: 'org.gnome.desktop.lockdown' });
-  if (lockdown.get_boolean('disable-save-to-disk')) return null;
-
-  const pictures =
-    GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.get_home_dir();
-  const directory = Gio.File.new_for_path(GLib.build_filenamev([pictures, _('Screenshots')]));
-  try {
-    directory.make_directory_with_parents(null);
-  } catch (error) {
-    if (!(error instanceof GLib.Error) || !error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.EXISTS))
-      throw error;
-  }
-
-  const timestamp = GLib.DateTime.new_now_local().format('%Y-%m-%d %H-%M-%S');
-  const baseName = _('Screenshot From %s').replace('%s', timestamp || '');
-  for (let suffix = 0; ; suffix++) {
-    const suffixText = suffix === 0 ? '' : `-${suffix}`;
-    const file = directory.get_child(`${baseName}${suffixText}.png`);
-    try {
-      const stream = file.create(Gio.FileCreateFlags.NONE, null);
-      stream.write_bytes(bytes, null);
-      stream.close(null);
-      addRecentFile(file);
-      return file;
-    } catch (error) {
-      if (!(error instanceof GLib.Error) || !error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.EXISTS))
-        throw error;
-    }
-  }
-}
-
-function addRecentFile(file: Gio.File): void {
-  const recentPath = GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']);
-  const bookmarks = new GLib.BookmarkFile();
-  try {
-    bookmarks.load_from_file(recentPath);
-  } catch (error) {
-    if (
-      !(error instanceof GLib.Error) ||
-      !error.matches(GLib.BookmarkFileError, GLib.BookmarkFileError.FILE_NOT_FOUND)
-    )
-      return;
-  }
-  try {
-    bookmarks.add_application(file.get_uri(), GLib.get_prgname(), 'gio open %u');
-    bookmarks.to_file(recentPath);
-  } catch {
-    // Saving the recent-files entry must not fail the screenshot itself.
+    overlay.destroy();
   }
 }

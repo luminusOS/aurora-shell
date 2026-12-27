@@ -1,305 +1,77 @@
-import Cairo from 'cairo';
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
-import {
-  parseHexColor,
-  type Annotation,
-  type AnnotationModel,
-  type CaptureTransform,
-  type Point,
-  transformPoint,
-} from '~/capture/annotationModel.ts';
-import type { OcrWord } from '~/capture/ocrLogic.ts';
+import { drawAnnotations, drawOcrWords } from '~/capture/annotationDrawing.ts';
+import type { AnnotationModel, Point } from '~/capture/annotationModel.ts';
+import type { Rectangle } from '~/shared/geometry.ts';
 
-type PointMapper = (point: Point) => Point | null;
-type TextRequest = (point: Point) => void;
-type DrawingStateChanged = (drawing: boolean) => void;
+type CanvasCallbacks = {
+  requestText(point: Point): void;
+  drawingChanged(drawing: boolean): void;
+};
 
-export const AnnotationCanvas = GObject.registerClass(
-  class AnnotationCanvas extends St.DrawingArea {
-    private _model: AnnotationModel | null = null;
-    private _ocrWords: readonly OcrWord[] = [];
-    private _requestText: TextRequest = () => {};
-    private _drawingStateChanged: DrawingStateChanged = () => {};
-    private _drawing = false;
-    private _stageGrab: Clutter.Grab | null = null;
-
-    override _init(): void {
-      super._init({
-        reactive: false,
-        x_expand: true,
-        y_expand: true,
-        style_class: 'capture-tools-canvas',
-      });
-    }
-
-    configure(
-      model: AnnotationModel,
-      requestText: TextRequest,
-      drawingStateChanged: DrawingStateChanged = () => {},
-    ): void {
-      this._model = model;
-      this._requestText = requestText;
-      this._drawingStateChanged = drawingStateChanged;
-
-      const gesture = new Clutter.PanGesture({
-        begin_threshold: 0,
-        required_button: Clutter.BUTTON_PRIMARY,
-      });
-      gesture.connect('recognize', () => {
-        const { x, y } = gesture.get_centroid_abs();
-        if (!this._model) return;
-        if (this._model.tool === 'text') {
-          this._requestText({ x, y });
-          return;
-        }
-        if (!this._model.begin({ x, y })) return;
-        this._setDrawing(this._model.tool !== 'stamp');
-        if (this._drawing) this._stageGrab = global.stage.grab(this);
-        this.queue_repaint();
-      });
-
-      gesture.connect('pan-update', () => {
-        if (!this._drawing || !this._model) return;
-        const { x, y } = gesture.get_centroid_abs();
-        this._model.update({ x, y });
-        this.queue_repaint();
-      });
-
-      gesture.connect('end', () => {
-        if (!this._drawing || !this._model) return;
-        const { x, y } = gesture.get_centroid_abs();
-        this._model.update({ x, y });
-        this._finishDrawing();
-      });
-      gesture.connect('cancel', () => this.cancelDrawing());
-      this.add_action(gesture);
-    }
-
-    setDrawingEnabled(enabled: boolean): void {
-      this.reactive = enabled;
-      if (!enabled) this.cancelDrawing();
-    }
-
-    setOcrWords(words: readonly OcrWord[]): void {
-      this._ocrWords = words;
-      this.queue_repaint();
-    }
-
-    refresh(): void {
-      this.queue_repaint();
-    }
-
-    cancelDrawing(): void {
-      this._model?.cancelDraft();
-      this._setDrawing(false);
-      this._stageGrab?.dismiss();
-      this._stageGrab = null;
-      this.queue_repaint();
-    }
-
-    override vfunc_repaint(): void {
-      const cr = this.get_context();
-      if (!this._model) {
-        cr.$dispose();
-        return;
-      }
-      const mapper: PointMapper = (point) => {
-        const [ok, x, y] = this.transform_stage_point(point.x, point.y);
-        return ok ? { x, y } : null;
-      };
-
-      renderAnnotations(cr, this._model.renderableAnnotations, mapper, 1);
-      renderOcrHighlights(cr, this._ocrWords, mapper);
-      cr.$dispose();
-    }
-
-    private _finishDrawing(): void {
-      this._model?.finish();
-      this._setDrawing(false);
-      this._stageGrab?.dismiss();
-      this._stageGrab = null;
-      this.queue_repaint();
-    }
-
-    private _setDrawing(drawing: boolean): void {
-      if (this._drawing === drawing) return;
-      this._drawing = drawing;
-      this._drawingStateChanged(drawing);
-    }
-  },
-);
-
-export const OutputAnnotationCanvas = GObject.registerClass(
-  class OutputAnnotationCanvas extends St.DrawingArea {
-    private _annotations: readonly Annotation[] = [];
-    private _transform: CaptureTransform = { originX: 0, originY: 0, scale: 1 };
-
-    override _init(): void {
-      super._init({ reactive: false, x_expand: true, y_expand: true });
-    }
-
-    configure(annotations: readonly Annotation[], transform: CaptureTransform): void {
-      this._annotations = annotations;
-      this._transform = transform;
-    }
-
-    override vfunc_repaint(): void {
-      const cr = this.get_context();
-      renderAnnotations(
-        cr,
-        this._annotations,
-        (point) => transformPoint(point, this._transform),
-        this._transform.scale,
-      );
-      cr.$dispose();
-    }
-  },
-);
-
-export function renderAnnotations(
-  cr: Cairo.Context,
-  annotations: readonly Annotation[],
-  mapPoint: PointMapper,
-  widthScale: number,
-): void {
-  for (const annotation of annotations) {
-    const points = annotation.points
-      .map(mapPoint)
-      .filter((point): point is Point => point !== null);
-    if (points.length === 0) continue;
-    renderAnnotation(cr, annotation, points, widthScale);
-  }
-}
-
-function renderAnnotation(
-  cr: Cairo.Context,
-  annotation: Annotation,
-  points: readonly Point[],
-  widthScale: number,
-): void {
-  const color = parseHexColor(annotation.color) || [1, 0, 0];
-  const lineWidth = Math.max(1, annotation.width * widthScale);
-  cr.setLineCap(Cairo.LineCap.ROUND);
-  cr.setLineJoin(Cairo.LineJoin.ROUND);
-  cr.setLineWidth(annotation.tool === 'highlighter' ? lineWidth * 4 : lineWidth);
-  cr.setSourceRGBA(color[0], color[1], color[2], annotation.tool === 'highlighter' ? 0.45 : 1);
-
-  if (annotation.tool === 'freehand' || annotation.tool === 'highlighter') {
-    if (points.length < 2) return;
-    cr.moveTo(points[0]!.x, points[0]!.y);
-    for (const point of points.slice(1)) cr.lineTo(point.x, point.y);
-    cr.stroke();
-    return;
+/** Covers the screenshot with its annotations. While reactive, the pointer uses the chosen tool. */
+export class AnnotationCanvas extends St.DrawingArea {
+  static {
+    GObject.registerClass(this);
   }
 
-  if (annotation.tool === 'arrow') {
-    if (points.length < 2) return;
-    const start = points[0]!;
-    const end = points[points.length - 1]!;
-    cr.moveTo(start.x, start.y);
-    cr.lineTo(end.x, end.y);
-    cr.stroke();
+  private _ocrWords: readonly Rectangle[] = [];
+  private _grab: Clutter.Grab | null = null;
 
-    const angle = Math.atan2(end.y - start.y, end.x - start.x);
-    const head = Math.max(10 * widthScale, lineWidth * 3);
-    cr.moveTo(end.x, end.y);
-    cr.lineTo(
-      end.x - head * Math.cos(angle - Math.PI / 6),
-      end.y - head * Math.sin(angle - Math.PI / 6),
-    );
-    cr.moveTo(end.x, end.y);
-    cr.lineTo(
-      end.x - head * Math.cos(angle + Math.PI / 6),
-      end.y - head * Math.sin(angle + Math.PI / 6),
-    );
-    cr.stroke();
-    return;
-  }
+  constructor(
+    private readonly _model: AnnotationModel,
+    private readonly _callbacks: CanvasCallbacks,
+  ) {
+    super({ style_class: 'capture-tools-canvas', x_expand: true, y_expand: true });
 
-  if (annotation.tool === 'rectangle') {
-    if (points.length < 2) return;
-    const start = points[0]!;
-    const end = points[points.length - 1]!;
-    cr.rectangle(
-      Math.min(start.x, end.x),
-      Math.min(start.y, end.y),
-      Math.abs(end.x - start.x),
-      Math.abs(end.y - start.y),
-    );
-    cr.stroke();
-    return;
-  }
-
-  if (annotation.tool === 'solid-rectangle') {
-    if (points.length < 2) return;
-    const start = points[0]!;
-    const end = points[points.length - 1]!;
-    cr.rectangle(
-      Math.min(start.x, end.x),
-      Math.min(start.y, end.y),
-      Math.abs(end.x - start.x),
-      Math.abs(end.y - start.y),
-    );
-    cr.fill();
-    return;
-  }
-
-  if (annotation.tool === 'text') {
-    const start = points[0]!;
-    const fontSize = Math.max(16 * widthScale, lineWidth * 4);
-    const { text = '' } = annotation;
-    cr.selectFontFace('Sans', Cairo.FontSlant.NORMAL, Cairo.FontWeight.BOLD);
-    cr.setFontSize(fontSize);
-    for (const [index, line] of text.split('\n').entries()) {
-      cr.moveTo(start.x, start.y + fontSize * (index + 1));
-      cr.showText(line);
-    }
-    return;
-  }
-
-  if (annotation.tool === 'stamp') {
-    const center = points[0]!;
-    const radius = Math.max(12 * widthScale, lineWidth * 2.5);
-    const { counter = 1 } = annotation;
-    cr.arc(center.x, center.y, radius, 0, Math.PI * 2);
-    cr.fill();
-    const label = String(counter);
-    cr.setSourceRGBA(1, 1, 1, 1);
-    cr.selectFontFace('Sans', Cairo.FontSlant.NORMAL, Cairo.FontWeight.BOLD);
-    cr.setFontSize(radius * 1.15);
-    const extents = cr.textExtents(label);
-    cr.moveTo(
-      center.x - extents.width / 2 - extents.xBearing,
-      center.y - extents.height / 2 - extents.yBearing,
-    );
-    cr.showText(label);
-  }
-}
-
-function renderOcrHighlights(
-  cr: Cairo.Context,
-  words: readonly OcrWord[],
-  mapPoint: PointMapper,
-): void {
-  for (const word of words) {
-    const topLeft = mapPoint({ x: word.bounds.x, y: word.bounds.y });
-    const bottomRight = mapPoint({
-      x: word.bounds.x + word.bounds.width,
-      y: word.bounds.y + word.bounds.height,
+    const gesture = new Clutter.PanGesture({
+      begin_threshold: 0,
+      required_button: Clutter.BUTTON_PRIMARY,
     });
-    if (!topLeft || !bottomRight) continue;
-    cr.setSourceRGBA(0.2, 0.65, 1, 0.24);
-    cr.rectangle(
-      topLeft.x - 2,
-      topLeft.y - 2,
-      bottomRight.x - topLeft.x + 4,
-      bottomRight.y - topLeft.y + 4,
-    );
-    cr.fillPreserve();
-    cr.setSourceRGBA(0.55, 0.85, 1, 0.8);
-    cr.setLineWidth(1);
-    cr.stroke();
+    gesture.connect('recognize', () => {
+      const { x, y } = gesture.get_centroid_abs();
+      if (_model.tool === 'text') _callbacks.requestText({ x, y });
+      else if (_model.begin({ x, y })) this._startDrawing();
+      this.queue_repaint();
+    });
+    gesture.connect('pan-update', () => {
+      const { x, y } = gesture.get_centroid_abs();
+      _model.update({ x, y });
+      this.queue_repaint();
+    });
+    gesture.connect('end', () => {
+      _model.finish();
+      this._stopDrawing();
+    });
+    gesture.connect('cancel', () => {
+      _model.cancel();
+      this._stopDrawing();
+    });
+    this.add_action(gesture);
+  }
+
+  setOcrWords(words: readonly Rectangle[]): void {
+    this._ocrWords = words;
+    this.queue_repaint();
+  }
+
+  override vfunc_repaint(): void {
+    const cr = this.get_context();
+    drawAnnotations(cr, this._model.visibleAnnotations);
+    drawOcrWords(cr, this._ocrWords);
+    cr.$dispose();
+  }
+
+  private _startDrawing(): void {
+    this._grab = global.stage.grab(this);
+    this._callbacks.drawingChanged(true);
+  }
+
+  private _stopDrawing(): void {
+    this._grab?.dismiss();
+    this._grab = null;
+    this._callbacks.drawingChanged(false);
+    this.queue_repaint();
   }
 }
