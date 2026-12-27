@@ -2,24 +2,17 @@ import GObject from 'gi://GObject';
 import type { SettingsManager } from './settings.ts';
 import type { DeviceService } from '~/device/device.ts';
 
-/**
- * Global signal bus for Aurora Shell modules
- */
-export const AuroraSignals = GObject.registerClass(
-  {
-    Signals: {
-      'icons-woven': {},
-    },
-  },
-  class AuroraSignals extends GObject.Object {
-    declare emit: GObject.SignalMethods<
-      this,
-      GObject.Object['$signals'] & { 'icons-woven': () => void }
-    >['emit'];
-  },
-);
+/** Signals between the modules. */
+export class AuroraSignals extends GObject.Object {
+  static {
+    GObject.registerClass({ Signals: { 'icons-woven': {} } }, this);
+  }
 
-export type AuroraSignals = InstanceType<typeof AuroraSignals>;
+  declare emit: GObject.SignalMethods<
+    this,
+    GObject.Object['$signals'] & { 'icons-woven': () => void }
+  >['emit'];
+}
 
 export interface ExtensionContext {
   readonly uuid: string;

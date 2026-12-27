@@ -1,7 +1,7 @@
 import { gettext as _ } from '~/shared/i18n.ts';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { attachToQuickSettings } from '~/shared/quickSettings.ts';
+import { waitForQuickSettings } from '~/shared/quickSettings.ts';
 import type { ExtensionContext } from '~/core/context.ts';
 import { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
@@ -42,7 +42,7 @@ export class ThemeChanger extends Module {
       this._onColorSchemeChanged();
     });
 
-    const detachQuickSettings = attachToQuickSettings(
+    const detachQuickSettings = waitForQuickSettings(
       () => this._findDarkModeToggle(),
       (toggle) => this._patchDarkModeToggle(toggle),
     );

@@ -4,7 +4,7 @@ import type { ExtensionContext } from '~/core/context.ts';
 import { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
 import { Module } from '~/module.ts';
-import { attachToQuickSettings, getQuickSettingsGrid } from '~/shared/quickSettings.ts';
+import { waitForQuickSettings, getQuickSettingsGrid } from '~/shared/quickSettings.ts';
 import { BluetoothDeviceItemPatcher } from '~/panel/bluetoothMenu/deviceItem.ts';
 
 const LOG_PREFIX = 'BluetoothMenu';
@@ -25,7 +25,7 @@ export class BluetoothMenu extends Module {
   override enable(): void {
     this.disable();
     this._lifecycle = new LifecycleScope();
-    const detachQuickSettings = attachToQuickSettings(
+    const detachQuickSettings = waitForQuickSettings(
       () => this._findBluetoothToggle(),
       (toggle) => this._attach(toggle),
     );

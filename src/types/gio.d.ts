@@ -1,3 +1,5 @@
+import type GLib from '@girs/glib-2.0';
+
 declare module '@girs/gio-2.0/gio-2.0' {
   namespace Gio {
     interface DBusConnection {
@@ -25,6 +27,10 @@ declare module '@girs/gio-2.0/gio-2.0' {
         timeoutMsec: number,
         cancellable: Cancellable | null,
       ): Promise<GLib.Variant>;
+    }
+
+    interface DBusExportedObject {
+      emit_signal(name: string, parameters: null): void;
     }
   }
 }

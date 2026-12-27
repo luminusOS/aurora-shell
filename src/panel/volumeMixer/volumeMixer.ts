@@ -11,7 +11,7 @@ import type { ExtensionContext } from '~/core/context.ts';
 import { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
 import { Module } from '~/module.ts';
-import { attachToQuickSettings } from '~/shared/quickSettings.ts';
+import { waitForQuickSettings } from '~/shared/quickSettings.ts';
 import { VolumeMixerPanel } from '~/panel/volumeMixer/mixerPanel.ts';
 import { createIcon } from '~/shared/icons.ts';
 
@@ -52,7 +52,7 @@ export class VolumeMixer extends Module {
     this._lifecycle = new LifecycleScope();
     this._quickSettings = Main.panel.statusArea.quickSettings;
 
-    const detachQuickSettings = attachToQuickSettings(
+    const detachQuickSettings = waitForQuickSettings(
       () => this._findOutputSlider(),
       (slider) => this._attachToSlider(slider),
     );

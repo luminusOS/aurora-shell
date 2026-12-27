@@ -74,7 +74,7 @@ For each catalog definition, reconciliation combines two facts:
 1. The module's GSettings switch is enabled.
 2. `moduleSupportsRuntime()` accepts the active display roles and probed capabilities.
 
-A module factory or `enable()` failure is logged, and the manager asks a constructed instance to disable. Later modules continue only when that cleanup returns normally; a cleanup or disable exception is surfaced and stops the current reconciliation or shutdown pass. `ModuleManager` removes an active instance from its map before calling `disable()`, so a later reconciliation can attempt a clean enable. Module `disable()` methods must therefore tolerate partial enable and repeated lifecycle cycles without throwing.
+A module factory or `enable()` failure is logged, and the manager asks a constructed instance to disable. Later modules continue only when that cleanup returns normally; a cleanup or disable exception is surfaced and stops the current reconciliation or shutdown pass. `ModuleManager` removes an active instance from its map before calling `disable()`, so a later reconciliation can attempt a clean enable. Each enable takes a new object from the factory. Module `disable()` methods must therefore tolerate a partial enable without throwing, but never see a second one.
 
 ## Device snapshots, display roles, and capabilities
 
@@ -118,10 +118,10 @@ See the [module guide](modules.md) for the change sequence and the [module refer
 
 GNOME review rules require everything created or connected during `enable()` to be undone during `disable()`. Aurora Shell uses two ownership styles:
 
-- `LifecycleScope` owns signal handlers and explicit cleanup callbacks for one enable cycle. It disposes callbacks in reverse registration order and is idempotent.
-- Widgets and domain objects own their child actors, cancellables, D-Bus subscriptions, and other resources, then release them from `destroy()` or the module's `disable()`.
+- `LifecycleScope` owns signal handlers, timers, overridden methods, and explicit cleanup callbacks. Every module has one, `this.scope`, and disposes of it in `disable()`. Objects that live as long as the module take that scope as their first argument. The scope disposes callbacks in reverse registration order and is idempotent.
+- Widgets, and objects that come and go while the module runs, own their child actors, cancellables, D-Bus subscriptions, and other resources, then release them from `destroy()`.
 
-`ManagedSource` and `ManagedTimeout` bind replaceable GLib sources to a lifecycle scope. Direct resources remain explicit when the local owner is clearer. Never rely on a callback eventually returning `GLib.SOURCE_REMOVE`; GNOME requires active sources to be removed during disable.
+`ManagedTimeout`, `ManagedIdle`, and `ManagedLater` run a callback once and bind their source to a lifecycle scope; scheduling again replaces the callback. Direct resources remain explicit when the local owner is clearer. Never rely on a callback eventually returning `GLib.SOURCE_REMOVE`; GNOME requires active sources to be removed during disable.
 
 The outer teardown order is manager lifecycle subscriptions, active modules in reverse order, device service, context, then icon search paths. This reverses startup and avoids callbacks into already-destroyed dependencies.
 

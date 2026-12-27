@@ -7,7 +7,7 @@ import type { ExtensionContext } from '~/core/context.ts';
 import { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
 import { Module } from '~/module.ts';
-import { attachToQuickSettings, getQuickSettingsGrid } from '~/shared/quickSettings.ts';
+import { waitForQuickSettings, getQuickSettingsGrid } from '~/shared/quickSettings.ts';
 
 const LOG_PREFIX = 'PowerMenuAvatar';
 const AVATAR_INSERT_INDEX = 1;
@@ -40,7 +40,7 @@ export class PowerMenuAvatar extends Module {
     this.disable();
     this._lifecycle = new LifecycleScope();
 
-    const detachQuickSettings = attachToQuickSettings(
+    const detachQuickSettings = waitForQuickSettings(
       () => this._findSystemItem(),
       (systemItem) => this._attach(systemItem),
     );

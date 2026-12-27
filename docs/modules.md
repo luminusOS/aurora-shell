@@ -49,29 +49,41 @@ Do not import the implementation into the manifest or catalog. `registry.ts` is 
 
 ## 4. Implement a reversible lifecycle
 
-Extend `Module`, construct a fresh `LifecycleScope` during each `enable()`, and release all work from `disable()`. A typical module needs no extra abstraction:
+Extend `Module`. It comes with a `LifecycleScope` in `this.scope`, which `disable()` disposes of. A typical module needs no extra abstraction:
 
 ```typescript
 export class MyModule extends Module {
-  private _lifecycle: LifecycleScope | null = null;
+  override enable(): void {
+    const button = new PanelMenu.Button(0, 'My Module');
+    this.scope.onDispose(() => button.destroy());
 
-  enable(): void {
-    if (this._lifecycle) return;
-    const lifecycle = new LifecycleScope();
-    this._lifecycle = lifecycle;
-    lifecycle.connect(source, 'changed', () => this._sync());
-    lifecycle.onDispose(() => this._removeUi());
-    this._sync();
+    this.scope.connect(Main.overview, 'showing', () => button.hide());
+    followSettings(this.scope, this.context.settings, ['my-module-label'], () => {
+      button.accessible_name = this.context.settings.getString('my-module-label');
+    });
   }
 
-  disable(): void {
-    this._lifecycle?.dispose();
-    this._lifecycle = null;
+  override disable(): void {
+    this.scope.dispose();
   }
 }
 ```
 
-Anything created after `enable()` must have an owner: signals, GLib sources, D-Bus subscriptions, cancellables, patches, actors, menus, and global settings changes. Register cleanup immediately after acquisition. Reverse order matters when later resources depend on earlier ones. `disable()` must also handle a failed, partial `enable()` because `ModuleManager` invokes it after factory or enable errors.
+`ModuleManager` creates a new object each time the module is enabled, so an object is enabled only once and starts without leftovers. It also calls `disable()` when `enable()` throws, so register each cleanup right after acquiring the resource.
+
+Anything created after `enable()` must have an owner: signals, GLib sources, D-Bus subscriptions, cancellables, patches, actors, menus, and global settings changes. Cleanups run in reverse order, which matters when later resources depend on earlier ones. Objects that live as long as the module take its scope as their first argument; an actor cleans up in its own `destroy()`.
+
+These helpers cover the usual cases:
+
+| Need | Helper |
+| --- | --- |
+| Do something now and whenever settings change | `followSettings()` in `core/settings.ts` |
+| Run something once later | `createManagedTimeout()` and `createManagedIdle()` in `core/mainLoop.ts`, `createManagedLater()` in `core/managedLater.ts` |
+| Do something every minute | `watchMinutes()` in `shared/minutes.ts` |
+| Replace a method of the Shell | `overrideMethod()` in `core/overrideMethod.ts` |
+| Await an asynchronous call that takes a callback | `callAsync()` in `core/callAsync.ts` |
+| Offer an object on D-Bus | `exportObject()` in `core/exportObject.ts` |
+| Extend a toggle that Quick Settings may add later | `attachToQuickSettings()` in `shared/quickSettings.ts` |
 
 Direct imports of `Main`, Shell, St, Clutter, and Meta are normal inside runtime implementations. Keep only calculations that benefit from Node tests in Shell-free TypeScript files.
 

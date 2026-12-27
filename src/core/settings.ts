@@ -1,18 +1,20 @@
 import Gio from 'gi://Gio';
 
+import type { LifecycleScope } from './lifecycleScope.ts';
+
 export interface SettingsManager {
   getBoolean(key: string): boolean;
   setBoolean(key: string, value: boolean): void;
   getString(key: string): string;
   setString(key: string, value: string): void;
   getStrv(key: string): string[];
-  setStrv(key: string, value: string[]): void;
   getInt(key: string): number;
   setInt(key: string, value: number): void;
   connect(signal: keyof Gio.Settings.SignalSignatures, callback: () => void): number;
   disconnect(id: number): void;
   getSchema(schemaId: string): SettingsManager;
-  getRawSettings(): Gio.Settings; // Needed for legacy Adw/GSettings bindings temporarily
+  /** For the few functions of the Shell that take settings, as those for shortcuts. */
+  getRawSettings(): Gio.Settings;
 }
 
 export class GSettingsManager implements SettingsManager {
@@ -38,10 +40,6 @@ export class GSettingsManager implements SettingsManager {
     return this.settings.get_strv(key);
   }
 
-  setStrv(key: string, value: string[]): void {
-    this.settings.set_strv(key, value);
-  }
-
   getInt(key: string): number {
     return this.settings.get_int(key);
   }
@@ -65,4 +63,15 @@ export class GSettingsManager implements SettingsManager {
   getRawSettings(): Gio.Settings {
     return this.settings;
   }
+}
+
+/** Calls `callback` now and whenever one of the settings changes. */
+export function followSettings(
+  scope: LifecycleScope,
+  settings: SettingsManager,
+  keys: readonly string[],
+  callback: () => void,
+): void {
+  for (const key of keys) scope.connect(settings, `changed::${key}`, callback);
+  callback();
 }

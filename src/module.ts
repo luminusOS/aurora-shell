@@ -1,4 +1,5 @@
 import type { ExtensionContext } from './core/context.ts';
+import { LifecycleScope } from './core/lifecycleScope.ts';
 
 export type DisplayRole = 'desktop' | 'mobile' | 'unknown';
 
@@ -77,7 +78,11 @@ export function moduleSupportsRuntime(
 }
 
 export abstract class Module {
-  constructor(protected context: ExtensionContext) {}
+  /** Owns whatever the module has to undo in `disable()`. */
+  protected readonly scope = new LifecycleScope();
+
+  constructor(protected readonly context: ExtensionContext) {}
+
   abstract enable(): void;
   abstract disable(): void;
 }
