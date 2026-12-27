@@ -4,7 +4,6 @@ import {
   findCalibrationProfile,
   PAUSED_PROFILE,
   REPORTED_PROFILE,
-  sameCalibrationProfile,
   storeCalibrationProfile,
 } from '~/panel/externalBrightness/calibrationProfiles.ts';
 
@@ -53,13 +52,4 @@ test('malformed stored entries are ignored instead of restoring an unsafe range'
     'not-an-id:manual:0:35:100',
   ])
     assert.equal(findCalibrationProfile([entry], ID, 100), REPORTED_PROFILE, entry);
-});
-
-test('profiles are the same when their mode and manual limits match', () => {
-  const manual = { mode: 'manual', min: 5, max: 35 } as const;
-
-  assert.ok(sameCalibrationProfile(manual, { mode: 'manual', min: 5, max: 35 }));
-  assert.ok(!sameCalibrationProfile(manual, { mode: 'manual', min: 5, max: 30 }));
-  assert.ok(!sameCalibrationProfile(manual, PAUSED_PROFILE));
-  assert.ok(sameCalibrationProfile(PAUSED_PROFILE, { mode: 'paused' }));
 });

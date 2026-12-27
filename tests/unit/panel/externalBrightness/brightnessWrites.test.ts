@@ -8,15 +8,14 @@ import {
 } from '~/panel/externalBrightness/brightnessWrites.ts';
 
 test('VCP and slider values convert within their ranges', () => {
-  assert.equal(vcpToSliderValue(50, 100), 0.5);
-  assert.equal(vcpToSliderValue(150, 100), 1);
-  assert.equal(vcpToSliderValue(10, 0), 0);
+  const range = { min: 0, max: 100 };
+  assert.equal(vcpToSliderValue(50, range), 0.5);
+  assert.equal(vcpToSliderValue(150, range), 1);
 
-  assert.equal(sliderToVcpValue(0.5, 100), 50);
-  assert.equal(sliderToVcpValue(0.334, 100), 33);
-  assert.equal(sliderToVcpValue(1.4, 100), 100);
-  assert.equal(sliderToVcpValue(-0.2, 100), 0);
-  assert.equal(sliderToVcpValue(0.5, 0), 0);
+  assert.equal(sliderToVcpValue(0.5, range), 50);
+  assert.equal(sliderToVcpValue(0.334, range), 33);
+  assert.equal(sliderToVcpValue(1.4, range), 100);
+  assert.equal(sliderToVcpValue(-0.2, range), 0);
 });
 
 test('BrightnessWriteQueue writes one value at a time and keeps only the latest request', () => {

@@ -23,14 +23,15 @@ test('manual ranges accept raw integer endpoints, not percentages or brand assum
 });
 
 test('manual ranges map both ways and clamp without changing raw observations', () => {
-  assert.equal(sliderToVcpValue(0, 35, 5), 5);
-  assert.equal(sliderToVcpValue(0.5, 35, 5), 20);
-  assert.equal(sliderToVcpValue(1, 35, 5), 35);
-  assert.equal(sliderToVcpValue(2, 35, 5), 35);
-  assert.equal(sliderToVcpValue(-1, 35, 5), 5);
-  assert.equal(vcpToSliderValue(20, 35, 5), 0.5);
-  assert.equal(vcpToSliderValue(100, 35, 5), 1);
-  assert.equal(vcpToSliderValue(0, 35, 5), 0);
+  const range = { min: 5, max: 35 };
+  assert.equal(sliderToVcpValue(0, range), 5);
+  assert.equal(sliderToVcpValue(0.5, range), 20);
+  assert.equal(sliderToVcpValue(1, range), 35);
+  assert.equal(sliderToVcpValue(2, range), 35);
+  assert.equal(sliderToVcpValue(-1, range), 5);
+  assert.equal(vcpToSliderValue(20, range), 0.5);
+  assert.equal(vcpToSliderValue(100, range), 1);
+  assert.equal(vcpToSliderValue(0, range), 0);
 });
 
 test('changing calibration discards queued values without forgetting an in-flight write', () => {

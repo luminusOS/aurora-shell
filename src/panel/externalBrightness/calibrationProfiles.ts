@@ -8,7 +8,6 @@ export type CalibrationProfile =
   | { mode: 'paused' }
   | { mode: 'manual'; min: number; max: number };
 
-// Shared instances, so reported and paused profiles also compare equal by identity.
 export const REPORTED_PROFILE: CalibrationProfile = Object.freeze({ mode: 'reported' });
 export const PAUSED_PROFILE: CalibrationProfile = Object.freeze({ mode: 'paused' });
 
@@ -36,16 +35,11 @@ export function findCalibrationProfile(
     if (!range) continue;
 
     if (calibratedMax !== String(reportedMax)) return PAUSED_PROFILE;
+
     return { mode: 'manual', ...range };
   }
 
   return REPORTED_PROFILE;
-}
-
-export function sameCalibrationProfile(a: CalibrationProfile, b: CalibrationProfile): boolean {
-  if (a.mode === 'manual' && b.mode === 'manual') return a.min === b.min && a.max === b.max;
-
-  return a.mode === b.mode;
 }
 
 /** Returns `stored` with the display's profile replaced; the reported mode removes the entry. */
