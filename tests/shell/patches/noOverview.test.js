@@ -1,97 +1,48 @@
-/* eslint camelcase: ["error", { properties: "never", allow: ["^script_"] }] */
-
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
+
 import {
+  changeSettings,
+  expect,
   EXTENSION_UUID,
-  waitForCondition,
   waitForExtension,
-  ensureOverviewHidden,
+  waitForFrame,
 } from '../support/testUtils.js';
 
-export var METRICS = {};
-
-export function init() {
-  Scripting.defineScriptEvent('overviewHiddenAtStartup', 'Overview was not shown at startup');
-  Scripting.defineScriptEvent('hasOverviewRestored', 'sessionMode.hasOverview restored to true');
-  Scripting.defineScriptEvent('overviewShownManually', 'Overview shown manually after startup');
-  Scripting.defineScriptEvent('overviewHiddenManually', 'Overview hidden manually after startup');
-}
-
 export async function run() {
-  // Extension loading is asynchronous in GNOME Shell 50.
+  const { layoutManager, overview, sessionMode } = Main;
   await waitForExtension(EXTENSION_UUID);
+  changeSettings({ 'module-no-overview': false });
+  await waitForFrame(() => !layoutManager._startingUp, 'the startup animation');
 
-  await waitForCondition({
-    evaluate: () => Main.sessionMode.hasOverview,
-    signals: [[Main.sessionMode, 'updated']],
-    description: 'session mode overview capability to be restored after startup',
-  });
+  // The Shell loads the extension after its startup, so the test has to go back to it. Emitting the
+  // signal of its end would also run this test again.
+  const { connect } = layoutManager;
+  let completeStartup = null;
+  layoutManager._startingUp = true;
+  layoutManager.connect = (signal, callback) => {
+    if (signal === 'startup-complete') completeStartup = callback;
+    return connect.call(layoutManager, signal, callback);
+  };
+  try {
+    changeSettings({ 'module-no-overview': true });
+    expect(!sessionMode.hasOverview, 'The startup animation would show the overview');
+    changeSettings({ 'module-no-overview': false });
+    expect(sessionMode.hasOverview, 'The session loses its overview with the module');
+    changeSettings({ 'module-no-overview': true });
+  } finally {
+    layoutManager._startingUp = false;
+    delete layoutManager.connect;
+  }
 
-  // GNOME Shell 50 may finish startup before the extension loads.
-  if (!Main.overview.visible) Scripting.scriptEvent('overviewHiddenAtStartup');
+  overview.show();
+  await waitForFrame(() => overview.visible && !overview.animationInProgress, 'the overview');
+  completeStartup();
+  expect(sessionMode.hasOverview, 'The session has no overview after the startup');
+  await waitForFrame(() => !overview.visible, 'the overview of the startup to close');
+  overview.show();
+  await waitForFrame(() => overview.visible && !overview.animationInProgress, 'the overview again');
 
-  // The patch suppresses startup animation, not later overview access.
-  if (Main.sessionMode.hasOverview) Scripting.scriptEvent('hasOverviewRestored');
-
-  await ensureOverviewHidden();
-
-  Main.overview.connect('shown', () => Scripting.scriptEvent('overviewShownManually'));
-  Main.overview.connect('hidden', () => Scripting.scriptEvent('overviewHiddenManually'));
-
-  console.debug('[aurora-test] Showing overview manually');
-  Main.overview.show();
-  await waitForCondition({
-    evaluate: () => Main.overview.visible && !Main.overview.animationInProgress,
-    signals: [
-      [Main.overview, 'showing'],
-      [Main.overview, 'shown'],
-    ],
-    description: 'manual overview show animation to complete',
-  });
-
-  console.debug('[aurora-test] Hiding overview manually');
-  Main.overview.hide();
-  await waitForCondition({
-    evaluate: () => !Main.overview.visible && !Main.overview.animationInProgress,
-    signals: [
-      [Main.overview, 'hiding'],
-      [Main.overview, 'hidden'],
-    ],
-    description: 'manual overview hide animation to complete',
-  });
-}
-
-let _overviewHiddenAtStartup = false;
-let _hasOverviewRestored = false;
-let _overviewShownManually = false;
-let _overviewHiddenManually = false;
-
-export function script_overviewHiddenAtStartup() {
-  _overviewHiddenAtStartup = true;
-}
-
-export function script_hasOverviewRestored() {
-  _hasOverviewRestored = true;
-}
-
-export function script_overviewShownManually() {
-  _overviewShownManually = true;
-}
-
-export function script_overviewHiddenManually() {
-  _overviewHiddenManually = true;
-}
-
-export function finish() {
-  // overviewHiddenAtStartup is informational and not required in GS50.
-
-  if (!_hasOverviewRestored)
-    throw new Error(
-      'sessionMode.hasOverview was not restored after startup; overview may be permanently disabled',
-    );
-
-  if (!_overviewShownManually) throw new Error('Overview cannot be shown manually after startup');
-
-  if (!_overviewHiddenManually) throw new Error('Overview cannot be hidden manually after startup');
+  changeSettings({ 'module-no-overview': false });
+  changeSettings({ 'module-no-overview': true });
+  expect(sessionMode.hasOverview, 'A session that is running loses its overview');
 }

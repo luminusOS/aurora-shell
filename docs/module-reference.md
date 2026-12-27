@@ -6,7 +6,7 @@ This table follows `MODULE_CATALOG` order. “On” and “off” are the GSetti
 | --- | --- | --- | --- |
 | `no-overview` | `module-no-overview`: on | Opens the desktop instead of Overview at Shell startup. | `src/patches/noOverview.ts`; `tests/shell/patches/noOverview.test.js` |
 | `pip-on-top` | `module-pip-on-top`: on | Keeps detected picture-in-picture windows above other windows across workspaces. | `src/patches/pipOnTop.ts`; `tests/shell/patches/pipOnTop.test.js` |
-| `focus-launched-windows` | `module-focus-launched-windows`: on | Activates any window that emits Shell's `window-demands-attention` signal instead of leaving its attention notification. | `src/patches/focusLaunchedWindows.ts`; registry/schema tests |
+| `focus-launched-windows` | `module-focus-launched-windows`: on | Activates any window that emits Shell's `window-demands-attention` signal instead of leaving its attention notification. | `src/patches/focusLaunchedWindows.ts`; `tests/shell/patches/focusLaunchedWindows.test.js` |
 | `capture-tools` | `module-capture-tools`: on | Adds annotation and export controls to GNOME's screenshot UI. Optional OCR invokes local Tesseract only after the user requests it; web search uses the configured provider. | `src/capture/`; `tests/shell/capture/captureTools.test.js` |
 | `theme-changer` | `module-theme-changer`: on | Watches and synchronizes GNOME's color-scheme state. | `src/theme/themeChanger.ts`; `tests/shell/theme/themeChanger.test.js` |
 | `shell-background-effects` | `module-shell-background-effects`: off | Adds theme-colored transparency to the top bar and Aurora Dock, with optional native top bar blur. High contrast restores solid backgrounds. | `src/theme/shellBackgroundEffects.ts`; `tests/shell/theme/transparency.test.js` |
