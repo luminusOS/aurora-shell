@@ -80,6 +80,17 @@ function checkRows() {
   );
   check(time.join(':') === '21:45', `The time is ${time.join(':')}`);
 
+  const thickness = findRow('Frost Thickness');
+  check(!thickness.visible, 'An option of another style shows');
+  settings.set_string('shell-background-effects-style', 'custom');
+  check(findRow('Style').selected === 2, 'A choice does not follow its setting');
+  check(thickness.visible, 'An option of the style does not show');
+  const scale = walk(thickness).find((widget) => widget instanceof Gtk.Scale);
+  scale.emit('change-value', Gtk.ScrollType.JUMP, 9.6);
+  check(settings.get_int('shell-background-effects-thickness') === 10, 'A slider does nothing');
+  findRow('Style').selected = 1;
+  check(settings.get_string('shell-background-effects-style') === 'glassy', 'A choice is ignored');
+
   const icons = walk(findRow('Menu Icon')).find((widget) => widget instanceof Gtk.MenuButton);
   icons.popup();
   find(icons.popover, Gtk.Button, 'tooltip_text', 'Luminus OS').emit('clicked');

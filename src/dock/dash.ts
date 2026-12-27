@@ -60,7 +60,6 @@ export class AuroraDash extends Dash {
     this._position = position;
     this._isFlush = options.mode === 'always-show';
 
-    this.add_style_class_name('aurora-dock');
     this.add_style_class_name(`dock-${position}`);
     if (this._isFlush) this.add_style_class_name('flush-mode');
     this.x_align = Clutter.ActorAlign.CENTER;

@@ -27,6 +27,8 @@ export function buildOptionRow(option: ModuleOption, settings: Gio.Settings): Gt
     }
     case 'spin':
       return buildSpinRow(option, settings);
+    case 'slider':
+      return buildSliderRow(option, settings);
     case 'select':
       return buildSelectRow(option, settings);
     case 'icon-select':
@@ -77,6 +79,24 @@ function buildSpinRow(option: OptionOf<'spin'>, settings: Gio.Settings): Adw.Spi
     resetButton.sensitive = settings.get_user_value(key) !== null;
   });
   row.add_suffix(resetButton);
+  return row;
+}
+
+function buildSliderRow(option: OptionOf<'slider'>, settings: Gio.Settings): Adw.ActionRow {
+  const { key, title, min, max, visibleWhen } = option;
+  const scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, min, max, 1);
+  scale.round_digits = 0;
+  scale.set_size_request(180, -1);
+  scale.update_property([Gtk.AccessibleProperty.LABEL], [title]);
+  scale.add_mark(min, Gtk.PositionType.BOTTOM, _('Less'));
+  scale.add_mark(max, Gtk.PositionType.BOTTOM, _('More'));
+  settings.bind(key, scale.adjustment, 'value', DEFAULT);
+
+  const row = createControlRow(option, scale);
+  if (visibleWhen)
+    follow(settings, visibleWhen.setting, () => {
+      row.visible = settings.get_string(visibleWhen.setting) === visibleWhen.value;
+    });
   return row;
 }
 

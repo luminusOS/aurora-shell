@@ -26,6 +26,8 @@ type OptionDetails = {
   switch: Setting;
   entry: Setting;
   spin: Setting & Range & { resettable?: boolean };
+  /** One with `visibleWhen` is hidden unless that setting has that value. */
+  slider: Setting & Range & { visibleWhen?: { setting: string; value: string } };
   time: { hourKey: string; minuteKey: string };
   shortcut: Setting;
   select: Setting & { choices: Choice[] };

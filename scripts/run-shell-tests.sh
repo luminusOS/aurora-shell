@@ -43,7 +43,7 @@ extra_monitors_for() {
   case "$1" in
     */capture/captureTools.test.js|*/clipboard/clipboardHistory.test.js) echo 1 ;;
     */dock/monitors.test.js) echo 2 ;;
-    */wiggleCursor/monitors.test.js) echo 1 ;;
+    */wiggleCursor/monitors.test.js|*/theme/materialScales.test.js|*/theme/materialDock.test.js) echo 1 ;;
     *) echo 0 ;;
   esac
 }
@@ -61,6 +61,7 @@ run_test() {
     GDK_DEBUG="${GDK_DEBUG:-no-portals}" \
     GSETTINGS_SCHEMA_DIR="${GSETTINGS_SCHEMA_DIR:-/usr/share/glib-2.0/schemas}" \
     AURORA_TEST_EXTRA_MONITORS="$extra_monitors" \
+    AURORA_TEST_EXTRA_MONITOR_MODE="$extra_monitor_mode" \
     dbus-run-session bash -c '
       if command -v dbus-update-activation-environment >/dev/null 2>&1; then
         dbus-update-activation-environment \

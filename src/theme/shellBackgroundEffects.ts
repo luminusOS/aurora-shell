@@ -1,57 +1,48 @@
-import Shell from 'gi://Shell';
+import type Clutter from 'gi://Clutter';
 import St from 'gi://St';
+
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { OsdWindow } from 'resource:///org/gnome/shell/ui/osdWindow.js';
+import { PopupMenu } from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { Module } from '~/module.ts';
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { Material } from '~/theme/material/material.ts';
+import { WindowBlur } from '~/theme/material/windowBlur.ts';
 
-const PANEL = 'aurora-translucent-panel';
-const DOCK = 'aurora-translucent-docks';
-const BLUR = 'aurora-panel-backdrop-blur';
+/** Passes the children to `callback`, including those that the parent gets later. */
+function watchChildren(
+  scope: LifecycleScope,
+  parent: Clutter.Actor,
+  callback: (child: Clutter.Actor) => void,
+): void {
+  scope.connect(parent, 'child-added', (_parent: Clutter.Actor, child: Clutter.Actor) =>
+    callback(child),
+  );
+  for (const child of parent.get_children()) callback(child);
+}
 
+/** Puts glass behind everything but the dock, which does it by itself. */
 export class ShellBackgroundEffects extends Module {
-  private _scope: LifecycleScope | null = null;
-
   override enable(): void {
-    const scope = new LifecycleScope();
-    this._scope = scope;
-    const settings = this.context.settings.getRawSettings();
-    const accessibility = St.Settings.get();
-    const theme = St.ThemeContext.get_for_stage(global.stage);
-    const sync = () => {
-      const panel =
-        !accessibility.high_contrast && settings.get_boolean('shell-background-effects-panel');
-      const dock =
-        !accessibility.high_contrast && settings.get_boolean('shell-background-effects-dock');
-      if (panel) Main.panel.add_style_class_name(PANEL);
-      else Main.panel.remove_style_class_name(PANEL);
-      if (dock) Main.uiGroup.add_style_class_name(DOCK);
-      else Main.uiGroup.remove_style_class_name(DOCK);
+    const material = new Material(this.scope, this.context.settings);
 
-      if (panel && settings.get_boolean('shell-background-effects-blur')) {
-        const radius = 12 * theme.scale_factor;
-        const effect = Main.panel.get_effect(BLUR);
-        if (effect instanceof Shell.BlurEffect) effect.radius = radius;
-        else
-          Main.panel.add_effect_with_name(
-            BLUR,
-            new Shell.BlurEffect({ mode: Shell.BlurMode.BACKGROUND, radius, brightness: 1 }),
-          );
-      } else if (Main.panel.get_effect(BLUR)) Main.panel.remove_effect_by_name(BLUR);
-    };
-    scope.connect(settings, 'changed::shell-background-effects-panel', sync);
-    scope.connect(settings, 'changed::shell-background-effects-dock', sync);
-    scope.connect(settings, 'changed::shell-background-effects-blur', sync);
-    scope.connect(accessibility, 'notify::high-contrast', sync);
-    scope.connect(theme, 'notify::scale-factor', sync);
-    sync();
+    material.add('window', new WindowBlur());
+    material.attach('panel', Main.layoutManager.panelBox, Main.panel);
+    watchChildren(this.scope, Main.uiGroup, (child) => {
+      const { _delegate: owner } = child as { _delegate?: unknown };
+      if (child instanceof OsdWindow) material.attach('notification', child._hbox, child._hbox);
+      else if (owner instanceof PopupMenu) material.attach('menu', owner._boxPointer, owner.box);
+      // The clipboard history opens in a panel that looks like a menu.
+      else if (child instanceof St.Widget && child.has_style_class_name('popup-menu-content'))
+        material.attach('menu', child, child);
+    });
+    watchChildren(this.scope, Main.messageTray._bannerBin, (child) => {
+      if (child instanceof St.Widget) material.attach('notification', child, child);
+    });
   }
 
   override disable(): void {
-    this._scope?.dispose();
-    this._scope = null;
-    Main.panel.remove_style_class_name(PANEL);
-    Main.uiGroup.remove_style_class_name(DOCK);
-    if (Main.panel.get_effect(BLUR)) Main.panel.remove_effect_by_name(BLUR);
+    this.scope.dispose();
   }
 }

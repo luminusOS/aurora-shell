@@ -8,6 +8,7 @@ import { MonitorDock } from '~/dock/monitorDock.ts';
 import { getDockMonitorIndexes } from '~/dock/monitorTopology.ts';
 import { reserveOverviewSpace } from '~/dock/overviewSpace.ts';
 import { Module } from '~/module.ts';
+import { Material } from '~/theme/material/material.ts';
 
 /** The settings that need other docks. */
 const REBUILD_SETTINGS = [
@@ -32,10 +33,12 @@ const APPLICATION_MENU_TYPES = [
 export class Dock extends Module {
   private readonly _rebuildLater = createManagedLater(this.scope);
   private readonly _docks = new Map<number, MonitorDock>();
+  private _material!: Material;
   private _updateOverview!: () => void;
 
   override enable(): void {
     const { settings, signals } = this.context;
+    this._material = new Material(this.scope, settings);
     this._updateOverview = reserveOverviewSpace(this.scope, () =>
       this._docks.get(Main.layoutManager.primaryIndex),
     );
@@ -115,10 +118,11 @@ export class Dock extends Module {
 
   private _addDock(monitorIndex: number, options: DockOptions): void {
     const dock = new MonitorDock(monitorIndex, options);
-    const { container } = dock;
+    const { container, dash } = dock;
     this._docks.set(monitorIndex, dock);
     container.connect('destroy', () => this._docks.delete(monitorIndex));
     container.connect('notify::allocation', this._updateOverview);
+    this._material.attach('dock', container, dash._background);
   }
 
   /** Keeps the docks above the windows, but below the menus that applications open. */

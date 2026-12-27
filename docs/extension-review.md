@@ -81,6 +81,16 @@ The production ZIP is the only artifact submitted to extensions.gnome.org. It ta
 
 The DevTool preferences migration was checked on 2026-11-19. The production ZIP contains no DevTool service, preferences page, or DevTool stylesheet. Shexli reported the same six baseline findings above, including the GNOME 51 version-ceiling error; none point to the migrated preferences code.
 
+## Frosted Glass
+
+Frosted Glass is off by default. Once it is on, the top bar and the dock have glass, while menus, notifications and on-screen displays, and the blur of windows have switches of their own that are off by default. High Contrast makes every surface opaque, and Power Saver leaves only the tint, without copying the screen. Neither changes a setting.
+
+`Material` belongs to the scope of the module that uses it, Frosted Glass or the dock, and follows the settings, `Gio.PowerProfileMonitor` and `St.Settings`. It holds one `MaterialBackdrop` for each surface, an actor that takes no input and sits right below the surface as its sibling. It destroys them with the scope, or with the surface if that comes first. Nothing is reparented and no prototype is patched.
+
+While mapped, a backdrop owns a `MaterialCaptureRequest` and a `MaterialWindowSources`, whose signals and copies of the screen it drops when it is unmapped. A copy is allowed only in a frame that repaints the whole region, which the request asks for and then grants once. The painted clip never grants one, because Mutter's buffer-age history repair expands it independently of source damage.
+
+For windows, the module only changes the parameters of the blur that Mutter draws for clients of `ext-background-effect-v1`, and gives the previous ones back when it is disabled.
+
 Re-run `just shexli` after any change to runtime code, metadata, schemas, package contents, clipboard/subprocess behavior, or ownership. Preserve the complete command output as location-level evidence; update this summary with the date, totals, every rule, affected owners, and evidence for each classification.
 
 Calibration moved from a Shell modal to preferences at the user's request. The targeted Shell test now launches a real GTK/libadwaita preferences window that reads targets and applies limits over D-Bus, verifies that invalid ranges cannot be applied and that applying writes no brightness. The user later removed the endpoint-verification switch; the Shell still validates every range. The preferences process does not provide Shell's `String.prototype.format`; that defect was caught by this test and fixed.
