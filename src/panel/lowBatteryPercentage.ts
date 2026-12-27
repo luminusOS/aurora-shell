@@ -1,140 +1,41 @@
-import { gettext as _ } from '~/shared/i18n.ts';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import Gio from 'gi://Gio';
-
-import type { ExtensionContext } from '~/core/context.ts';
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
-import { logger } from '~/core/logger.ts';
+import { overrideMethod } from '~/core/overrideMethod.ts';
 import { Module } from '~/module.ts';
-import type { SettingsManager } from '~/core/settings.ts';
+import { attachToQuickSettings } from '~/shared/quickSettings.ts';
 
-const LOG_PREFIX = 'LowBatteryPercentage';
-const LOW_BATTERY_PERCENT = 30;
-const DESKTOP_INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
-const SHOW_BATTERY_PERCENTAGE_KEY = 'show-battery-percentage';
-const UPOWER_BUS = 'org.freedesktop.UPower';
-const UPOWER_PATH = '/org/freedesktop/UPower';
-const UPOWER_IFACE = 'org.freedesktop.UPower';
-const UPOWER_DEVICE_IFACE = 'org.freedesktop.UPower.Device';
-const DISCHARGING_STATE = 2;
+const LOW_PERCENTAGE = 30;
+/** The state of a battery that UPower gives while nothing charges it. */
+const DISCHARGING = 2;
 
+/**
+ * Shows the percentage of a low battery in the panel, even if the user hides it otherwise.
+ *
+ * The setting of the user stays as it is, because a session that ends with the battery could not
+ * change it back.
+ */
 export class LowBatteryPercentage extends Module {
-  private _desktopSettings: SettingsManager | null = null;
-  private _proxy: Gio.DBusProxy | null = null;
-  private _lifecycle: LifecycleScope | null = null;
-  private _managedBatteryPercentage = false;
-
-  constructor(context: ExtensionContext) {
-    super(context);
-  }
-
   override enable(): void {
-    this.disable();
-    this._lifecycle = new LifecycleScope();
-
-    this._desktopSettings = this.context.settings.getSchema(DESKTOP_INTERFACE_SCHEMA);
-
-    this._proxy = this._createBatteryProxy();
-    if (!this._proxy) {
-      logger.debug('No UPower battery device found', { prefix: LOG_PREFIX });
-      return;
-    }
-
-    this._lifecycle.connect(this._proxy, 'g-properties-changed', () => this._sync());
-    this._sync();
+    attachToQuickSettings<any>(this.scope, 'SystemItem', ({ powerToggle }) => {
+      const indicator = (Main.panel.statusArea.quickSettings as any)._system;
+      this.scope.onDispose(() => indicator._sync());
+      overrideMethod(
+        this.scope,
+        indicator,
+        '_sync',
+        (original) =>
+          function () {
+            original.call(this);
+            const { State: state, Percentage: percentage } = powerToggle._proxy;
+            if (state === DISCHARGING && Math.round(percentage) < LOW_PERCENTAGE)
+              this._percentageLabel.show();
+          },
+      );
+      indicator._sync();
+    });
   }
 
   override disable(): void {
-    this._lifecycle?.dispose();
-    this._lifecycle = null;
-    this._proxy = null;
-    this._restoreManagedBatteryPercentage();
-    this._desktopSettings = null;
-  }
-
-  private _createBatteryProxy(): Gio.DBusProxy | null {
-    const batteryPath = this._findBatteryPath();
-    if (!batteryPath) return null;
-
-    try {
-      return Gio.DBusProxy.new_for_bus_sync(
-        Gio.BusType.SYSTEM,
-        Gio.DBusProxyFlags.NONE,
-        null,
-        UPOWER_BUS,
-        batteryPath,
-        UPOWER_DEVICE_IFACE,
-        null,
-      );
-    } catch (e) {
-      logger.debug(`Could not create UPower device proxy: ${e}`, { prefix: LOG_PREFIX });
-      return null;
-    }
-  }
-
-  private _findBatteryPath(): string | null {
-    try {
-      const proxy = Gio.DBusProxy.new_for_bus_sync(
-        Gio.BusType.SYSTEM,
-        Gio.DBusProxyFlags.NONE,
-        null,
-        UPOWER_BUS,
-        UPOWER_PATH,
-        UPOWER_IFACE,
-        null,
-      );
-
-      const result = proxy.call_sync('EnumerateDevices', null, Gio.DBusCallFlags.NONE, 500, null);
-      if (!result) return null;
-
-      const devices = result.get_child_value(0).deep_unpack() as string[];
-      const batteryPath = devices.find((path) => /battery/i.test(path));
-      if (!batteryPath) return null;
-
-      return batteryPath;
-    } catch (e) {
-      logger.debug(`Could not enumerate UPower devices: ${e}`, { prefix: LOG_PREFIX });
-      return null;
-    }
-  }
-
-  private _sync(): void {
-    if (!this._proxy || !this._desktopSettings) return;
-
-    const percentage = Number(this._proxy.get_cached_property('Percentage')?.unpack());
-    const state = Number(this._proxy.get_cached_property('State')?.unpack());
-
-    if (!Number.isFinite(percentage) || !Number.isFinite(state)) {
-      this._restoreManagedBatteryPercentage();
-      return;
-    }
-
-    const rounded = Math.round(percentage);
-    const shouldShow = state === DISCHARGING_STATE && rounded < LOW_BATTERY_PERCENT;
-    const currentlyShown = this._desktopSettings.getBoolean(SHOW_BATTERY_PERCENTAGE_KEY);
-
-    if (shouldShow) {
-      if (!currentlyShown) {
-        this._desktopSettings.setBoolean(SHOW_BATTERY_PERCENTAGE_KEY, true);
-        this._managedBatteryPercentage = true;
-      }
-      return;
-    }
-
-    if (this._managedBatteryPercentage) {
-      if (currentlyShown) {
-        this._desktopSettings.setBoolean(SHOW_BATTERY_PERCENTAGE_KEY, false);
-      }
-      this._managedBatteryPercentage = false;
-    }
-  }
-
-  private _restoreManagedBatteryPercentage(): void {
-    if (!this._desktopSettings || !this._managedBatteryPercentage) return;
-
-    if (this._desktopSettings.getBoolean(SHOW_BATTERY_PERCENTAGE_KEY)) {
-      this._desktopSettings.setBoolean(SHOW_BATTERY_PERCENTAGE_KEY, false);
-    }
-    this._managedBatteryPercentage = false;
+    this.scope.dispose();
   }
 }
