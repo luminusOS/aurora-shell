@@ -64,7 +64,7 @@ Do not leave a task incomplete if either command reports errors or failures.
 - `src/` — TypeScript source root
   - `extension.ts` — minimal production entry point
   - `extension.dev.ts` — development entry point used only by the development ZIP
-  - `core/extensionBase.ts` — shared extension lifecycle; creates the context and delegates to `ModuleManager`
+  - `core/shellRuntime.ts` — shared extension lifecycle; creates the context and delegates to `ModuleManager`
   - `module.ts` — base `Module` plus manifest, option, factory, and runtime policy types
   - `moduleCatalog.ts` — ordered Shell-free manifest catalog shared by runtime and preferences
   - `moduleManager.ts` — settings/runtime reconciliation, failure isolation, and teardown
