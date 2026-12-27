@@ -65,7 +65,7 @@ tesseract --list-langs
 
 ## Vela VPN Quick Settings
 
-The Vela module and its Shell fallback are both disabled by default. The intended path uses Vela's `org.luminus.Vela` D-Bus control service. Without that service, enable “Use GNOME Shell Fallback” or leave the module disabled.
+The Vela module and its Shell fallback are both disabled by default. The intended path uses Vela's `org.luminusos.Vela.Agent.Vpn1` D-Bus control service. Without that service, enable “Use GNOME Shell Fallback” or leave the module disabled.
 
 When Vela cannot be reached, Aurora logs the remote D-Bus error. If “Use GNOME Shell Fallback” is enabled, fallback occurs only for service, owner, method, object, or interface absence. Vela errors from a live API are not hidden by calling Shell's original toggle. Disable the module to restore the unpatched GNOME behavior immediately.
 
