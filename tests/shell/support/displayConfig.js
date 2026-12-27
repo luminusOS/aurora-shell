@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import { waitForCondition } from '../../support/testUtils.js';
+import { waitForCondition } from './testUtils.js';
 
 function callDisplayConfig(method, parameters) {
   return new Promise((resolve, reject) => {
@@ -26,18 +26,39 @@ function callDisplayConfig(method, parameters) {
   });
 }
 
+const findMode = (modes, property) =>
+  modes.find((candidate) => candidate[6][property]?.deepUnpack());
+
+export function findCompatibleMode(modes, scale) {
+  const compatible = (mode) => {
+    const width = mode[1] / scale;
+    const height = mode[2] / scale;
+    return (
+      Math.abs(width - Math.round(width)) < 0.01 && Math.abs(height - Math.round(height)) < 0.01
+    );
+  };
+  const current = findMode(modes, 'is-current');
+  if (current && compatible(current)) return current;
+  return modes.find(compatible);
+}
+
 /**
  * Lay the monitors out side by side, each at its own scale, and wait for the Shell to adopt it.
  *
- * @param {number[]} scales One scale per monitor, in the order Mutter lists them.
+ * @param {number[]} scales One scale per monitor, in the order Mutter lists them. Those without a
+ *   scale are turned off.
+ * @param {(modes: unknown[], scale: number) => unknown} [pickMode] Optional mode selector per monitor.
  */
-export async function setMonitorScales(scales) {
+export async function setMonitorScales(scales, pickMode) {
   const state = await callDisplayConfig('GetCurrentState', null);
   const [serial, monitors] = state.deepUnpack();
   let x = 0;
-  const logicalMonitors = monitors.map((monitor, index) => {
+  const logicalMonitors = monitors.slice(0, scales.length).map((monitor, index) => {
     const connector = monitor[0][0];
-    const mode = monitor[1].find((candidate) => candidate[6]['is-current']?.deepUnpack());
+    const mode = pickMode
+      ? pickMode(monitor[1], scales[index])
+      : findMode(monitor[1], 'is-current') || findMode(monitor[1], 'is-preferred');
+    if (!mode) throw new Error(`No mode supports scale ${scales[index]} for ${connector}`);
     const layout = [x, 0, scales[index], 0, index === 0, [[connector, mode[0], {}]]];
     x += Math.round(mode[1] / scales[index]);
 
@@ -50,6 +71,7 @@ export async function setMonitorScales(scales) {
   );
   await waitForCondition({
     evaluate: () =>
+      Main.layoutManager.monitors.length === scales.length &&
       scales.every(
         (scale, index) => Math.abs(global.display.get_monitor_scale(index) - scale) < 0.01,
       ),

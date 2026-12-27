@@ -9,6 +9,7 @@ TEST_SCRIPTS=()
 PASS=0
 FAIL=0
 LOG_FILE=""
+TEST_RUNTIME_DIR=""
 
 usage() {
   echo "Usage: $(basename "$0") [--package ZIP] [FILE_OR_DIRECTORY ...]"
@@ -50,9 +51,14 @@ extra_monitors_for() {
 run_test() {
   local script="$1"
   local extra_monitors
+  local extra_monitor_mode=1280x720
 
   extra_monitors="$(extra_monitors_for "$script")"
-  GDK_DEBUG="${GDK_DEBUG:-no-portals}" \
+  if [[ "$script" == */theme/materialScales.test.js ]]; then
+    extra_monitor_mode=1920x1080
+  fi
+  XDG_RUNTIME_DIR="$TEST_RUNTIME_DIR" \
+    GDK_DEBUG="${GDK_DEBUG:-no-portals}" \
     GSETTINGS_SCHEMA_DIR="${GSETTINGS_SCHEMA_DIR:-/usr/share/glib-2.0/schemas}" \
     AURORA_TEST_EXTRA_MONITORS="$extra_monitors" \
     dbus-run-session bash -c '
@@ -63,7 +69,7 @@ run_test() {
       fi
 
       test_args=(--headless --extension "$1")
-      if (( $4 > 0 )); then
+      if (( $4 > 0 )) || [[ "${AURORA_TEST_MUTTER_DEVKIT:-0}" == 1 ]]; then
         test_args+=(--wrap "$3")
       fi
 
@@ -72,6 +78,10 @@ run_test() {
 }
 
 cleanup() {
+  if [[ -n "$TEST_RUNTIME_DIR" ]]; then
+    rm -rf -- "$TEST_RUNTIME_DIR"
+    TEST_RUNTIME_DIR=""
+  fi
   if [[ -n "$LOG_FILE" && -f "$LOG_FILE" ]]; then
     rm -f "$LOG_FILE"
   fi
@@ -124,6 +134,7 @@ trap cleanup EXIT INT TERM
 for script in "${TEST_SCRIPTS[@]}"; do
   echo "==> Running ${script#"$PROJECT_DIR/"}"
   LOG_FILE="$(mktemp)"
+  TEST_RUNTIME_DIR="$(mktemp -d)"
 
   if run_test "$script" >"$LOG_FILE" 2>&1; then
     echo "    PASS: ${script#"$PROJECT_DIR/"}"
@@ -136,6 +147,8 @@ for script in "${TEST_SCRIPTS[@]}"; do
 
   rm -f "$LOG_FILE"
   LOG_FILE=""
+  rm -rf -- "$TEST_RUNTIME_DIR"
+  TEST_RUNTIME_DIR=""
 done
 
 echo
