@@ -2,7 +2,14 @@
 
 import Shell from 'gi://Shell';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
-import { EXTENSION_UUID, getAuroraSettings, waitForExtension } from '../support/testUtils.js';
+import { openClientWindow } from '../support/testClient.js';
+import {
+  ensureOverviewHidden,
+  EXTENSION_UUID,
+  getAuroraSettings,
+  waitForCondition,
+  waitForExtension,
+} from '../support/testUtils.js';
 
 export var METRICS = {};
 
@@ -15,6 +22,7 @@ export function init() {
     'prototypeRestored',
     'WindowTracker.get_window_app restored after disable',
   );
+  Scripting.defineScriptEvent('unknownWindowWoven', 'An unknown window gets the app of its title');
 }
 
 export async function run() {
@@ -69,6 +77,44 @@ export async function run() {
   Shell.WindowTracker.prototype.get_window_app = restoredFn;
   auroraSettings.set_boolean('module-icon-weave', true);
   await Scripting.waitLeisure();
+
+  await exerciseUnknownWindow(auroraSettings);
+  Scripting.scriptEvent('unknownWindowWoven');
+}
+
+async function exerciseUnknownWindow(settings) {
+  await ensureOverviewHidden();
+  const client = await openClientWindow({ appId: 'aurora-test-client', title: 'Provisional' });
+  const tracker = Shell.WindowTracker.get_default();
+  const app = Shell.AppSystem.get_default().lookup_app('org.gnome.Shell.Extensions.desktop');
+  const getAppId = () => tracker.get_window_app(client.window)?.get_id();
+  const expectApp = (pattern, description) => {
+    if (!pattern.test(getAppId())) throw new Error(`${description} belongs to ${getAppId()}`);
+  };
+
+  let announced = false;
+  const announcedId = app.connect('windows-changed', () => {
+    announced = true;
+  });
+
+  try {
+    expectApp(/^window:/, 'A window that resembles no application');
+    client.setTitle('Extensions');
+    await waitForCondition({
+      evaluate: () => announced && getAppId() === app.get_id(),
+      signals: [[app, 'windows-changed']],
+      description: 'the application that the title names',
+    });
+
+    settings.set_boolean('module-icon-weave', false);
+    expectApp(/^window:/, 'A window of a disabled module');
+    settings.set_boolean('module-icon-weave', true);
+    expectApp(/^org\.gnome\.Shell\.Extensions/, 'A window opened before enabling the module');
+  } finally {
+    app.disconnect(announcedId);
+    settings.reset('module-icon-weave');
+    await client.close();
+  }
 }
 
 let _prototypePatched = false;
@@ -80,6 +126,10 @@ export function script_prototypePatched() {
 
 export function script_prototypeRestored() {
   _prototypeRestored = true;
+}
+
+export function script_unknownWindowWoven() {
+  return true;
 }
 
 export function finish() {

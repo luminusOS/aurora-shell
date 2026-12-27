@@ -1,3 +1,6 @@
+import type Meta from 'gi://Meta';
+import type Shell from 'gi://Shell';
+
 export function createIconWeaveResolutionKey(
   wmClass: string,
   appId: string,
@@ -9,17 +12,14 @@ export function createIconWeaveResolutionKey(
 const MAX_RESOLVED_APPS = 256;
 
 export class IconWeaveWindowRegistry {
-  private _mappings = new Map<any, any>();
-  private _resolvedApps = new Map<string, string | null>();
+  private readonly _mappings = new Map<Meta.Window, Shell.App>();
+  private readonly _resolvedApps = new Map<string, string | null>();
 
-  get mappings(): ReadonlyMap<any, any> {
+  get mappings(): ReadonlyMap<Meta.Window, Shell.App> {
     return this._mappings;
   }
 
-  hasResolved(key: string): boolean {
-    return this._resolvedApps.has(key);
-  }
-
+  /** Returns `null` for an identity known to match nothing, and `undefined` for a new one. */
   getResolvedApp(key: string): string | null | undefined {
     return this._resolvedApps.get(key);
   }
@@ -32,19 +32,11 @@ export class IconWeaveWindowRegistry {
     this._resolvedApps.set(key, desktopId);
   }
 
-  removeResolution(key: string): void {
-    this._resolvedApps.delete(key);
-  }
-
-  clearResolutions(): void {
-    this._resolvedApps.clear();
-  }
-
-  map(window: any, app: any): void {
+  map(window: Meta.Window, app: Shell.App): void {
     this._mappings.set(window, app);
   }
 
-  remove(window: any): void {
+  remove(window: Meta.Window): void {
     this._mappings.delete(window);
   }
 

@@ -48,17 +48,18 @@ test('icon weave resolution keys distinguish title-dependent matches', () => {
   assert.notEqual(first, second);
 });
 
-test('icon weave registry invalidates resolutions without dropping live mappings', () => {
+test('icon weave registry forgets mappings and resolutions together', () => {
   const registry = new IconWeaveWindowRegistry();
   const window = fakeWindow('Example', 'com.example.App');
   const key = createIconWeaveResolutionKey('Example', 'com.example.App', 'Example');
 
   registry.map(window, { id: 'example.desktop' });
   registry.setResolvedApp(key, null);
-  registry.clearResolutions();
+  assert.equal(registry.getResolvedApp(key), null);
+  registry.clear();
 
-  assert.equal(registry.mappings.size, 1);
-  assert.equal(registry.hasResolved(key), false);
+  assert.equal(registry.mappings.size, 0);
+  assert.equal(registry.getResolvedApp(key), undefined);
 });
 
 test('icon weave registry bounds persistent title resolutions', () => {
@@ -68,6 +69,6 @@ test('icon weave registry bounds persistent title resolutions', () => {
     registry.setResolvedApp(`key-${index}`, `app-${index}.desktop`);
   }
 
-  assert.equal(registry.hasResolved('key-0'), false);
+  assert.equal(registry.getResolvedApp('key-0'), undefined);
   assert.equal(registry.getResolvedApp('key-256'), 'app-256.desktop');
 });
