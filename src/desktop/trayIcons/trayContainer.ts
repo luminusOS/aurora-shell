@@ -1,565 +1,155 @@
-import St from 'gi://St';
+import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
-import GLib from 'gi://GLib';
+import St from 'gi://St';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
-import { LifecycleScope, type ManagedSource } from '~/core/lifecycleScope.ts';
-import { logger } from '~/core/logger.ts';
-import { createManagedSource } from '~/core/mainLoop.ts';
+import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { ManagedTimeout } from '~/core/mainLoop.ts';
+import type { SettingsManager } from '~/core/settings.ts';
+import { TrayIconItem, type TrayItem } from '~/desktop/trayIcons/trayIconItem.ts';
+import { TrayIconRow } from '~/desktop/trayIcons/trayIconRow.ts';
+import { gettext as _ } from '~/shared/i18n.ts';
+import { SharedTooltip } from '~/shared/ui/sharedTooltip.ts';
 
-import { createTrayState, toggleCollapsed, addAttention, clearAttention } from './trayState.ts';
-import type { TrayState, TrayItem } from './trayState.ts';
-import { TrayIconItem, destroyTooltip } from './trayIconItem.ts';
-import { TrayClipArea } from './trayClipArea.ts';
-import { calculateTrayLayout, getEffectiveTrayLimit, visibleTrayIndexes } from './trayLayout.ts';
+const TOGGLE_DURATION_MS = 600;
 
-const ICON_GAP = 3;
-const ITEM_PADDING = 3; // Must match .aurora-tray-icon-item padding in SCSS
-const ANIM_DURATION = 600;
-const PANEL_SAFETY_GAP = 8;
-const LOG_PREFIX = 'AuroraTray';
+/** The tray, where a chevron shows the icons that do not fit within the limit. */
+export class TrayContainer extends PanelMenu.Button {
+  static {
+    GObject.registerClass(this);
+  }
 
-export const TrayContainer = GObject.registerClass(
-  class TrayContainer extends PanelMenu.Button {
-    static [GObject.properties]: Record<string, GObject.ParamSpec> = {
-      'anim-scroll': GObject.ParamSpec.double(
-        'anim-scroll',
-        'anim-scroll',
-        'Animated scroll position snapped to pixels',
-        GObject.ParamFlags.READWRITE,
-        -10000,
-        10000,
-        0,
-      ),
+  private readonly _scope = new LifecycleScope();
+  private readonly _collapseTimeout = new ManagedTimeout(this._scope);
+  private readonly _tooltip = new SharedTooltip('aurora-tray-tooltip');
+  private readonly _icons = new Map<string, TrayIconItem>();
+  private readonly _row = new TrayIconRow();
+  private readonly _arrow = new St.Icon({ icon_name: 'pan-end-symbolic', icon_size: 14 });
+  private readonly _chevron = new St.Button({
+    child: this._arrow,
+    style_class: 'aurora-tray-chevron',
+    can_focus: true,
+  });
+  private readonly _scroll = new Clutter.ScrollController({
+    flags:
+      Clutter.ScrollControllerFlags.SCROLL_HORIZONTAL |
+      Clutter.ScrollControllerFlags.SCROLL_VERTICAL |
+      Clutter.ScrollControllerFlags.DISCRETE,
+  });
+  private _expanded = false;
+
+  constructor(private readonly _settings: SettingsManager) {
+    super(0, _('Tray Icons'), true);
+    this.accessible_role = Atk.Role.TOOL_BAR;
+    // The focus goes to what is inside, which also has highlights of its own.
+    this.can_focus = false;
+    this.track_hover = false;
+
+    this._arrow.set_pivot_point(0.5, 0.5);
+    this._arrow.rotation_angle_z = 180;
+    const box = new St.BoxLayout({ style_class: 'aurora-tray-container' });
+    box.add_child(this._chevron);
+    box.add_child(this._row);
+    this.add_child(box);
+
+    this._chevron.connect('clicked', () => {
+      this._collapseTimeout.clear();
+      this._setExpanded(!this._expanded);
+    });
+    this._scroll.connect('scroll', (_controller, _sprite, _source, dx, dy) => {
+      this._collapseTimeout.clear();
+      this._row.scrollBy(dx || dy);
+    });
+    this.add_action(this._scroll);
+
+    const syncCount = () => this._syncCount();
+    this._row.connectObject('child-added', syncCount, 'child-removed', syncCount, this);
+    this._row.hadjustment.connectObject(
+      'changed',
+      () => (this._scroll.enabled = this._row.hidesIcons),
+      this,
+    );
+
+    this._scope.connect(_settings, 'changed::tray-icons-limit', syncCount);
+    const syncImages = () => {
+      for (const { image } of this._icons.values()) this._syncImage(image);
     };
-
-    declare private _state: TrayState;
-    declare private _iconSize: number;
-    declare private _limit: number;
-    declare private _items: Map<string, TrayIconItem>;
-    declare private _chevron: St.Button;
-    declare private _chevronIcon: St.Icon | null;
-    declare private _clipArea: TrayClipArea;
-    declare private _iconRow: St.BoxLayout;
-    declare private _outerBox: St.BoxLayout;
-    declare private _userInteracted: boolean;
-    declare private _attentionTimeoutSeconds: number;
-    declare private _lifecycle: LifecycleScope;
-    declare private _autoCollapseTimeout: ManagedSource;
-    declare private _debugPostAllocate: ManagedSource;
-    declare private _postAllocateRelayout: ManagedSource;
-    declare private _opacityTargets: WeakMap<TrayIconItem, number>;
-    declare private _scrollTarget: number;
-    declare private _smoothScrollAccumulator: number;
-    declare private _scrollController: Clutter.ScrollController;
-
-    private _animScrollValue = 0;
-
-    get anim_scroll(): number {
-      return this._animScrollValue;
-    }
-
-    set anim_scroll(v: number) {
-      this._animScrollValue = v;
-      const rounded = Math.round(v);
-      if (this._iconRow.translationX !== rounded) {
-        this._iconRow.translationX = rounded;
-      }
-    }
-
-    override vfunc_allocate(box: Clutter.ActorBox): void {
-      // Snap the box to integer pixels to avoid parent BoxLayout sub-pixel jitter.
-      box.x1 = Math.round(box.x1);
-      box.x2 = Math.round(box.x2);
-      box.y1 = Math.round(box.y1);
-      box.y2 = Math.round(box.y2);
-      super.vfunc_allocate(box);
-      this._schedulePostAllocateRelayoutIfNeeded();
-    }
-
-    buildIconRow(iconSize: number, limit: number): void {
-      this._lifecycle = new LifecycleScope();
-      this._autoCollapseTimeout = createManagedSource(this._lifecycle);
-      this._debugPostAllocate = createManagedSource(this._lifecycle);
-      this._postAllocateRelayout = createManagedSource(this._lifecycle);
-      this.add_style_class_name('aurora-tray-button');
-      this.track_hover = false; // highlight only individual icon items, not the whole button area
-      this._state = createTrayState();
-      this._iconSize = iconSize;
-      this._limit = limit;
-      this._items = new Map();
-      this._userInteracted = false;
-      this._attentionTimeoutSeconds = 5;
-      this._opacityTargets = new WeakMap();
-      this._scrollTarget = 0;
-      this._smoothScrollAccumulator = 0;
-
-      this._chevronIcon = new St.Icon({
-        icon_name: 'pan-end-symbolic',
-        icon_size: 14,
-        style_class: 'aurora-tray-chevron-icon',
-      });
-      this._chevronIcon.set_pivot_point(0.5, 0.5);
-      this._chevronIcon.rotation_angle_z = 180; // starts collapsed → pointing left
-      this._chevron = new St.Button({
-        child: this._chevronIcon,
-        style_class: 'aurora-tray-chevron',
-        can_focus: true,
-        visible: false,
-      });
-      this._chevron.connect('clicked', () => {
-        this._userInteracted = true;
-        toggleCollapsed(this._state);
-        logger.debug(`Chevron toggled collapsed=${this._state.collapsed}`, { prefix: LOG_PREFIX });
-        this._syncLayout(true);
-      });
-
-      this._iconRow = new St.BoxLayout({
-        style_class: 'aurora-tray-icon-row',
-      });
-      (this._iconRow.layout_manager as Clutter.BoxLayout).spacing = ICON_GAP;
-
-      this._clipArea = new TrayClipArea();
-      this._clipArea.add_child(this._iconRow);
-
-      this._outerBox = new St.BoxLayout({
-        style_class: 'aurora-tray-container',
-      });
-      this._outerBox.add_child(this._chevron);
-      this._outerBox.add_child(this._clipArea);
-      this.add_child(this._outerBox);
-
-      this._scrollController = new Clutter.ScrollController({
-        flags:
-          Clutter.ScrollControllerFlags.SCROLL_HORIZONTAL |
-          Clutter.ScrollControllerFlags.SCROLL_VERTICAL,
-      });
-      this._scrollController.connect('scroll', (_controller, _sprite, source, dx, dy) =>
-        this._onScroll(source, dx, dy),
-      );
-      this.add_action(this._scrollController);
-    }
-
-    private _itemWidth(): number {
-      return this._iconSize + 2 * ITEM_PADDING;
-    }
-
-    private _maxScroll(): number {
-      return this._maxScrollForLimit(this._effectiveLimit());
-    }
-
-    private _maxExpandedScroll(): number {
-      return Math.max(0, Math.round(this._clipArea.fullWidth - this._clipArea.reservedWidth));
-    }
-
-    private _maxScrollForLimit(limit: number): number {
-      const hiddenCount = Math.max(0, this._items.size - limit);
-      return hiddenCount * (this._itemWidth() + ICON_GAP);
-    }
-
-    private _effectiveLimit(maxClipWidth = this._availableClipWidth(true)): number {
-      return getEffectiveTrayLimit(this._limit, this._itemWidth(), ICON_GAP, maxClipWidth);
-    }
-
-    private _availableClipWidth(includeChevron: boolean): number | null {
-      const panelContainer = this.container;
-      const parent = panelContainer.get_parent();
-      if (!parent) return null;
-
-      const parentWidth = this._availablePanelSideWidth(parent);
-      if (parentWidth <= 0) return null;
-
-      let siblingsWidth = 0;
-      for (const child of parent.get_children()) {
-        if (child === panelContainer || !child.visible) continue;
-        const [, naturalWidth] = child.get_preferred_width(-1);
-        siblingsWidth += Math.ceil(naturalWidth);
-      }
-
-      const [, chevronWidth] = includeChevron ? this._chevron.get_preferred_width(-1) : [0, 0];
-      const availableWidth =
-        parentWidth -
-        siblingsWidth -
-        Math.ceil(chevronWidth) -
-        (includeChevron ? ICON_GAP : 0) -
-        PANEL_SAFETY_GAP;
-      return Math.max(this._itemWidth(), Math.floor(availableWidth));
-    }
-
-    private _availablePanelSideWidth(parent: Clutter.Actor): number {
-      const fallbackWidth = Math.round(parent.allocation.x2 - parent.allocation.x1);
-      const panel = parent.get_parent() as (Clutter.Actor & { _centerBox: Clutter.Actor }) | null;
-      if (!panel) return fallbackWidth;
-
-      const centerBox = panel._centerBox;
-
-      if (this.get_text_direction() === Clutter.TextDirection.RTL) {
-        const sideWidth = Math.round(centerBox.allocation.x1 - parent.allocation.x1);
-        return sideWidth > 0 ? sideWidth : fallbackWidth;
-      }
-
-      const sideWidth = Math.round(parent.allocation.x2 - centerBox.allocation.x2);
-      return sideWidth > 0 ? sideWidth : fallbackWidth;
-    }
-
-    private _canScrollIcons(): boolean {
-      return this._state.collapsed ? this._maxScroll() > 0 : this._maxExpandedScroll() > 0;
-    }
-
-    private _onScroll(source: Clutter.ScrollSource, dx: number, dy: number): void {
-      const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-      if (source !== Clutter.ScrollSource.WHEEL) {
-        this._smoothScrollAccumulator += delta;
-        if (Math.abs(this._smoothScrollAccumulator) < 1) return;
-        this._scrollByItems(this._smoothScrollAccumulator > 0 ? -1 : 1);
-        this._smoothScrollAccumulator = 0;
-        return;
-      }
-
-      this._scrollByItems(delta > 0 ? -1 : 1);
-    }
-
-    private _scrollByItems(deltaItems: number): boolean {
-      const maxScroll = this._state.collapsed ? this._maxScroll() : this._maxExpandedScroll();
-      if (maxScroll <= 0) return false;
-
-      this._userInteracted = true;
-      const itemStride = this._itemWidth() + ICON_GAP;
-      const signedDelta = this._state.collapsed ? deltaItems : -deltaItems;
-      this._state.scrollOffset = Math.max(
-        0,
-        Math.min(maxScroll, this._state.scrollOffset + signedDelta * itemStride),
-      );
-      this._syncScrollPosition();
-      this._applyIconOpacity();
-      return true;
-    }
-
-    addItem(item: TrayItem): void {
-      // Immediate dedup removal — no pop-out animation to avoid _syncLayout conflicts
-      const oldWidget = this._items.get(item.id);
-      if (oldWidget) {
-        this._items.delete(item.id);
-        this._opacityTargets.delete(oldWidget);
-        this._iconRow.remove_child(oldWidget);
-        oldWidget.destroy();
-      }
-
-      const widget = new TrayIconItem(item, this._iconSize);
-      this._items.set(item.id, widget);
-      this._iconRow.add_child(widget);
-
-      // Non-animated sync sets correct opacity immediately — no layout animation thrash.
-      this._syncLayout(false);
-
-      // Pop-in only for icons that ended up visible.
-      if (widget.opacity === 255) {
-        widget.set_pivot_point(0.5, 0.5);
-        widget.set_scale(0.5, 0.5);
-        widget.ease({
-          scaleX: 1.0,
-          scaleY: 1.0,
-          duration: 500,
-          mode: Clutter.AnimationMode.EASE_OUT_BACK,
-        });
-      }
-    }
-
-    updateItemIcon(id: string): void {
-      this._items.get(id)?.updateIcon();
-    }
-
-    removeItem(id: string): void {
-      const widget = this._items.get(id);
-      if (!widget) return;
-      this._items.delete(id);
-      this._opacityTargets.delete(widget);
-
-      // Pop-out: scale→0.5, opacity→0, then remove from DOM and sync layout.
-      widget.set_pivot_point(0.5, 0.5);
-      widget.ease({
-        scaleX: 0.5,
-        scaleY: 0.5,
-        opacity: 0,
-        duration: 400,
-        mode: Clutter.AnimationMode.EASE_IN_QUAD,
-        onComplete: () => {
-          this._iconRow.remove_child(widget);
-          widget.destroy();
-          this._syncLayout(false);
-        },
-      });
-    }
-
-    notifyAttention(id: string): void {
-      addAttention(this._state, id);
-      const widget = this._items.get(id);
-
-      const isHidden = !this._visibleIds().has(id);
-      if (isHidden && this._state.collapsed) {
-        this._state.collapsed = false;
-        this._syncLayout(true);
-      }
-
-      widget?.showBadge();
-      widget?.bounce();
-      this._scheduleAutoCollapse();
-    }
-
-    clearAttentionBadge(id: string): void {
-      clearAttention(this._state, id);
-      this._items.get(id)?.hideBadge();
-    }
-
-    setLimit(limit: number): void {
-      this._limit = limit;
-      this._syncLayout(false);
-    }
-
-    setIconSize(size: number): void {
-      this._iconSize = size;
-      for (const widget of this._items.values()) {
-        widget.setIconSize(size);
-      }
-      this._syncLayout(false);
-    }
-
-    setAttentionTimeout(seconds: number): void {
-      this._attentionTimeoutSeconds = seconds;
-    }
-
-    private _scheduleAutoCollapse(): void {
-      this._autoCollapseTimeout.replace(() =>
-        GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, this._attentionTimeoutSeconds, () => {
-          this._autoCollapseTimeout.complete();
-          if (!this._userInteracted && !this._state.collapsed) {
-            this._state.collapsed = true;
-            this._syncLayout(true);
-          }
-          this._userInteracted = false; // reset for next attention cycle
-          return GLib.SOURCE_REMOVE;
-        }),
-      );
-    }
-
-    private _visibleIds(): Set<string> {
-      const keys = [...this._items.keys()];
-      const limit = this._effectiveLimit();
-      const { start, end } = visibleTrayIndexes(
-        keys.length,
-        limit,
-        this._state.scrollOffset,
-        this._itemWidth(),
-        ICON_GAP,
-      );
-      return new Set(keys.slice(start, end));
-    }
-
-    private _syncLayout(animated = false): void {
-      const count = this._items.size;
-      this.visible = count > 0;
-      const itemW = this._itemWidth();
-      const availableClipWidthWithoutChevron = this._availableClipWidth(false);
-      const effectiveLimitWithoutChevron = this._effectiveLimit(availableClipWidthWithoutChevron);
-      const shouldReserveChevron = count > effectiveLimitWithoutChevron;
-      const availableClipWidth = this._availableClipWidth(shouldReserveChevron);
-      const effectiveLimit = this._effectiveLimit(availableClipWidth);
-      const layout = calculateTrayLayout({
-        count,
-        itemWidth: itemW,
-        gap: ICON_GAP,
-        configuredLimit: effectiveLimit,
-        availableWidth: availableClipWidth,
-        collapsed: this._state.collapsed,
-      });
-      const { fullWidth, hasOverflow, reservedWidth } = layout;
-      this._chevron.visible = hasOverflow;
-
-      // Chevron rotation: 0° = expanded (points right), 180° = collapsed (points left).
-      this._chevronIcon?.ease({
-        rotationAngleZ: this._state.collapsed ? 180 : 0,
-        duration: animated ? ANIM_DURATION : 0,
-        mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-      });
-
-      const visibleCount = Math.min(count, effectiveLimit);
-      // collapsed -> maxScroll anchors the row to newest icons (right-aligned in clip).
-      // expanded -> 0 resets any manual scroll.
-      this._state.scrollOffset = this._state.collapsed
-        ? this._maxScrollForLimit(effectiveLimit)
-        : 0;
-      if (!this._state.collapsed) this._smoothScrollAccumulator = 0;
-
-      const targetViewportWidth = layout.viewportWidth;
-      const targetClipStart = layout.clipStart;
-      const startViewportWidth = Math.round(this._clipArea.viewportWidth || targetViewportWidth);
-      const startClipStart = Math.round(this._clipArea.clipStart);
-
-      if (animated) {
-        logger.debug(
-          [
-            `Viewport animation collapsed=${this._state.collapsed}`,
-            `count=${count}`,
-            `limit=${this._limit}`,
-            `effectiveLimit=${effectiveLimit}`,
-            `visible=${visibleCount}`,
-            `fullWidth=${fullWidth}`,
-            `reservedWidth=${reservedWidth}`,
-            `availableClipWidth=${availableClipWidth === null ? 'none' : availableClipWidth}`,
-            `fromViewport=${startViewportWidth}`,
-            `toViewport=${targetViewportWidth}`,
-            `fromClipStart=${startClipStart}`,
-            `toClipStart=${targetClipStart}`,
-            `scrollOffset=${this._state.scrollOffset}`,
-            `chevronX=${Math.round(this._chevron.translationX)}`,
-            this._clipArea.layoutSnapshot(),
-          ].join(' '),
-          { prefix: LOG_PREFIX },
-        );
-      }
-
-      if (count === 0) {
-        this._scrollController.enabled = false;
-        this._clipArea.remove_all_transitions();
-        this._clipArea.cancelViewportAnimation();
-        this._clipArea.setViewport(0, 0, 0);
-        this._outerBox.translationX = 0;
-        this._setChevronAnchor(0);
-        this._syncScrollPosition(0);
-        return;
-      }
-
-      this._clipArea.remove_all_transitions();
-      this._clipArea.cancelViewportAnimation();
-      this._outerBox.translationX = 0;
-
-      if (
-        animated &&
-        (startViewportWidth !== targetViewportWidth || startClipStart !== targetClipStart)
-      ) {
-        if (this._state.collapsed) {
-          for (const widget of [...this._items.values()]) {
-            widget.remove_transition('opacity');
-            this._opacityTargets.set(widget, 255);
-            widget.opacity = 255;
-          }
-        }
-        this._clipArea.setViewport(fullWidth, startViewportWidth, startClipStart, reservedWidth);
-        this._setChevronAnchor(startClipStart);
-        this._clipArea.animateViewport(
-          startViewportWidth,
-          startClipStart,
-          targetViewportWidth,
-          targetClipStart,
-          ANIM_DURATION,
-          (_viewportWidth, clipStart) => {
-            this._setChevronAnchor(clipStart);
-          },
-          () => {
-            this._applyIconOpacity();
-            logger.debug(
-              `Viewport animation complete chevronX=${Math.round(this._chevron.translationX)} ${this._clipArea.layoutSnapshot()}`,
-              { prefix: LOG_PREFIX },
-            );
-          },
-        );
-        this._debugPostAllocate.replace(() =>
-          GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-            this._debugPostAllocate.complete();
-            logger.debug(
-              `Viewport post-allocate chevronX=${Math.round(this._chevron.translationX)} ${this._clipArea.layoutSnapshot()}`,
-              { prefix: LOG_PREFIX },
-            );
-            return GLib.SOURCE_REMOVE;
-          }),
-        );
-      } else {
-        this._clipArea.setViewport(fullWidth, targetViewportWidth, targetClipStart, reservedWidth);
-        this._setChevronAnchor(targetClipStart);
-        this._applyIconOpacity();
-      }
-
-      if (animated && !this._state.collapsed) this._applyIconOpacity();
-
-      this._syncScrollPosition(0);
-      this._scrollController.enabled = this._canScrollIcons();
-    }
-
-    private _setChevronAnchor(x: number): void {
-      const rounded = Math.round(x);
-      if (this._chevron.translationX !== rounded) this._chevron.translationX = rounded;
-    }
-
-    private _schedulePostAllocateRelayoutIfNeeded(): void {
-      const availableClipWidth = this._availableClipWidth(this._chevron.visible);
-      if (
-        availableClipWidth === null ||
-        Math.round(this._clipArea.reservedWidth) <= availableClipWidth ||
-        this._postAllocateRelayout.active
-      ) {
-        return;
-      }
-
-      this._postAllocateRelayout.replace(() =>
-        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-          this._postAllocateRelayout.complete();
-          this._syncLayout(false);
-          return GLib.SOURCE_REMOVE;
-        }),
-      );
-    }
-
-    private _applyIconOpacity(): void {
-      const visibleIds = this._visibleIds();
-      for (const [id, widget] of this._items) {
-        const targetOpacity = !this._state.collapsed || visibleIds.has(id) ? 255 : 0;
-        if (this._opacityTargets.get(widget) === targetOpacity) continue;
-        this._opacityTargets.set(widget, targetOpacity);
-        widget.remove_transition('opacity');
-        widget.opacity = targetOpacity;
-      }
-    }
-
-    private _syncScrollPosition(duration = 150): void {
-      // Right-aligned allocation shows newest icons at translationX=0. Positive
-      // translationX shifts the row right, revealing older icons on the left.
-      const targetX = this._state.collapsed
-        ? this._maxScroll() - this._state.scrollOffset
-        : this._state.scrollOffset;
-
-      if (this._scrollTarget === targetX) return;
-      this._scrollTarget = targetX;
-      if (duration > 0) {
-        logger.debug(
-          `Scroll animation collapsed=${this._state.collapsed} targetX=${targetX} maxScroll=${this._maxScroll()} offset=${this._state.scrollOffset} duration=${duration}`,
-          { prefix: LOG_PREFIX },
-        );
-      }
-
-      if (duration > 0) {
-        this.remove_transition('anim-scroll');
-        this.ease({
-          anim_scroll: targetX,
-          duration,
-          mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-        } as Parameters<Clutter.Actor['ease']>[0] & { anim_scroll: number });
-      } else {
-        this.remove_transition('anim-scroll');
-        this.anim_scroll = targetX;
-      }
-    }
-
-    override destroy(): void {
-      this._lifecycle.dispose();
-      destroyTooltip();
-      for (const widget of this._items.values()) widget.destroy();
-      this._items.clear();
-      this._chevronIcon?.destroy();
-      this._chevronIcon = null;
-      super.destroy();
-    }
-  },
-);
-
-export type TrayContainer = InstanceType<typeof TrayContainer>;
+    this._scope.connect(_settings, 'changed::tray-icons-icon-size', syncImages);
+    this._scope.connect(_settings, 'changed::tray-icons-recolor-symbolic-pixmaps', syncImages);
+    this._syncCount();
+  }
+
+  /** Adds the icon of an item, or updates the one with the same ID. */
+  setItem(item: TrayItem): void {
+    const icon = this._icons.get(item.id) || this._addIcon(item);
+    const alreadyAsked = icon.needsAttention;
+    icon.update(item);
+    this._tooltip.follow(icon, item.tooltip);
+    if (icon.needsAttention && !alreadyAsked) this._reveal(icon);
+  }
+
+  removeItem(id: string): void {
+    // An application may leave before its icon shows.
+    this._icons.get(id)?.leave();
+    this._icons.delete(id);
+  }
+
+  /** The Shell would leave the tray on the arrow keys, skipping its other icons. */
+  _onMenuKeyPress(): boolean {
+    return Clutter.EVENT_PROPAGATE;
+  }
+
+  override destroy(): void {
+    this._scope.dispose();
+    this._tooltip.destroy();
+    super.destroy();
+  }
+
+  private _addIcon(item: TrayItem): TrayIconItem {
+    const icon = new TrayIconItem(item);
+    this._syncImage(icon.image);
+    icon.connect('clicked', () => this._collapseTimeout.clear());
+    icon.connect('popup-menu', () => this._collapseTimeout.clear());
+    icon.connect('key-focus-in', () => this._row.scrollIntoView(icon));
+
+    this._icons.set(item.id, icon);
+    this._row.add_child(icon);
+    icon.appear();
+    return icon;
+  }
+
+  private _syncImage(image: TrayIconItem['image']): void {
+    image.setOptions(
+      this._settings.getInt('tray-icons-icon-size'),
+      this._settings.getBoolean('tray-icons-recolor-symbolic-pixmaps'),
+    );
+  }
+
+  private _syncCount(): void {
+    const count = this._row.get_n_children();
+    this._row.limit = this._settings.getInt('tray-icons-limit');
+    this._chevron.visible = count > this._row.limit;
+    this.visible = count > 0;
+  }
+
+  private _setExpanded(expanded: boolean): void {
+    this._expanded = expanded;
+    const animation = {
+      duration: TOGGLE_DURATION_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+    };
+    this._row.ease_property('expansion', expanded ? 1 : 0, animation);
+    this._arrow.ease({ ...animation, rotation_angle_z: expanded ? 0 : 180 });
+  }
+
+  /** Expands the tray for a while if that is what it takes to show an icon. */
+  private _reveal(icon: TrayIconItem): void {
+    const isHidden = !this._expanded && !this._row.isInView(icon);
+    if (isHidden) this._setExpanded(true);
+    else if (!this._collapseTimeout.active) return;
+
+    const seconds = this._settings.getInt('tray-icons-attention-timeout');
+    this._collapseTimeout.schedule(seconds * 1000, () => this._setExpanded(false));
+  }
+}

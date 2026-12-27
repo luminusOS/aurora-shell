@@ -1,15 +1,20 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import { exportObject } from '~/core/exportObject.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
+import { SniItem } from '~/desktop/trayIcons/sniItem.ts';
+import type { TrayContainer } from '~/desktop/trayIcons/trayContainer.ts';
 
-export const SNI_WATCHER_BUS_NAME = 'org.kde.StatusNotifierWatcher';
-const SNI_WATCHER_OBJECT = '/StatusNotifierWatcher';
-const SNI_INTERFACE_NAME = 'org.kde.StatusNotifierWatcher';
-const SNI_DEFAULT_ITEM_PATH = '/StatusNotifierItem';
-const LOG_PREFIX = 'AuroraTray';
+Gio._promisify(Gio.File.prototype, 'load_contents_async');
 
-const WATCHER_XML = `
+const BUS_NAME = 'org.kde.StatusNotifierWatcher';
+const OBJECT_PATH = '/StatusNotifierWatcher';
+const DEFAULT_ITEM_PATH = '/StatusNotifierItem';
+const LOG_OPTIONS = { prefix: 'AuroraTray' };
+
+const WATCHER_INFO = Gio.DBusInterfaceInfo.new_for_xml(`
 <node>
   <interface name="org.kde.StatusNotifierWatcher">
     <method name="RegisterStatusNotifierItem">
@@ -25,157 +30,112 @@ const WATCHER_XML = `
     <signal name="StatusNotifierItemUnregistered"><arg type="s"/></signal>
     <signal name="StatusNotifierHostRegistered"/>
   </interface>
-</node>`;
+</node>`);
 
-export type SniRegisteredCallback = (busName: string, objectPath: string) => void;
-export type SniUnregisteredCallback = (busName: string, objectPath: string) => void;
-
+/** The D-Bus service where applications register their StatusNotifierItem. */
 export class SniWatcher {
-  private _registrationId = 0;
-  private _ownNameId = 0;
-  private _failed = false;
-  private _registeredItems: string[] = [];
-  private _onItemRegistered: SniRegisteredCallback;
-  private _onItemUnregistered: SniUnregisteredCallback;
+  readonly IsStatusNotifierHostRegistered = true;
+  readonly ProtocolVersion = 0;
+  private readonly _items = new Map<string, SniItem>();
+  private readonly _cancellable = new Gio.Cancellable();
+  private readonly _object!: Gio.DBusExportedObject;
 
   constructor(
-    onItemRegistered: SniRegisteredCallback,
-    onItemUnregistered: SniUnregisteredCallback,
+    scope: LifecycleScope,
+    private readonly _tray: TrayContainer,
+    private readonly _onAppsChanged: () => void,
   ) {
-    this._onItemRegistered = onItemRegistered;
-    this._onItemUnregistered = onItemUnregistered;
-  }
-
-  start(): void {
-    const ifaceInfo =
-      Gio.DBusNodeInfo.new_for_xml(WATCHER_XML).lookup_interface(SNI_INTERFACE_NAME)!;
-
     try {
-      this._registrationId = Gio.DBus.session.register_object(
-        SNI_WATCHER_OBJECT,
-        ifaceInfo,
-        (
-          _conn: Gio.DBusConnection,
-          sender: string,
-          _objPath: string,
-          _ifaceName: string,
-          methodName: string,
-          params: GLib.Variant,
-          invocation: Gio.DBusMethodInvocation,
-        ) => {
-          if (methodName === 'RegisterStatusNotifierItem') {
-            const service = params.get_child_value(0).unpack() as string;
-            this._handleRegisterItem(service, sender);
-          } else if (methodName === 'RegisterStatusNotifierHost') {
-            this._emitSignal('StatusNotifierHostRegistered', null);
-          }
-          invocation.return_value(null);
-        },
-        (
-          _conn: Gio.DBusConnection,
-          _sender: string,
-          _objPath: string,
-          _ifaceName: string,
-          propertyName: string,
-        ): GLib.Variant | null => {
-          switch (propertyName) {
-            case 'RegisteredStatusNotifierItems':
-              return new GLib.Variant('as', this._registeredItems);
-            case 'IsStatusNotifierHostRegistered':
-              return new GLib.Variant('b', !this._failed);
-            case 'ProtocolVersion':
-              return new GLib.Variant('i', 0);
-            default:
-              return null;
-          }
-        },
-        null,
-      );
+      this._object = exportObject(scope, WATCHER_INFO, OBJECT_PATH, this);
     } catch (e) {
-      logger.warn(`Failed to register SNI watcher object: ${e}`, { prefix: LOG_PREFIX });
-      this._failed = true;
+      logger.warn(`Another extension already watches for tray icons: ${e}`, LOG_OPTIONS);
       return;
     }
 
-    this._ownNameId = Gio.DBus.session.own_name(
-      SNI_WATCHER_BUS_NAME,
+    const bus = Gio.DBus.session;
+    const nameId = bus.own_name(
+      BUS_NAME,
       Gio.BusNameOwnerFlags.NONE,
-      () => {
-        logger.debug('Acquired org.kde.StatusNotifierWatcher', { prefix: LOG_PREFIX });
-        this._emitSignal('StatusNotifierHostRegistered', null);
-      },
-      () => {
-        logger.warn(
-          'org.kde.StatusNotifierWatcher already owned by another process. SNI icons disabled.',
-          { prefix: LOG_PREFIX },
-        );
-        this._failed = true;
-      },
+      () => this.RegisterStatusNotifierHost(),
+      () => logger.warn(`Another process owns ${BUS_NAME}, so it gets the icons`, LOG_OPTIONS),
     );
+    scope.onDispose(() => {
+      bus.unown_name(nameId);
+      this._cancellable.cancel();
+      for (const item of this._items.values()) item.destroy();
+      this._items.clear();
+    });
   }
 
-  private _handleRegisterItem(service: string, sender: string): void {
-    if (this._failed) return;
-
-    let busName: string;
-    let objectPath: string;
-
-    if (service.startsWith('/')) {
-      // Bare object path (e.g., Steam): sender is the bus name
-      busName = sender;
-      objectPath = service;
-      logger.debug(`SNI bare-path registration from ${sender}: ${service}`, {
-        prefix: LOG_PREFIX,
-      });
-    } else if (service.includes('/')) {
-      const slashIdx = service.indexOf('/');
-      busName = service.substring(0, slashIdx);
-      objectPath = service.substring(slashIdx);
-    } else {
-      busName = service;
-      objectPath = SNI_DEFAULT_ITEM_PATH;
-    }
-
-    const id = `${busName}${objectPath}`;
-    if (this._registeredItems.includes(id)) return;
-    this._registeredItems.push(id);
-
-    this._emitSignal('StatusNotifierItemRegistered', new GLib.Variant('(s)', [id]));
-    this._onItemRegistered(busName, objectPath);
+  get RegisteredStatusNotifierItems(): string[] {
+    return [...this._items.keys()];
   }
 
-  private _emitSignal(signalName: string, params: GLib.Variant | null): void {
+  RegisterStatusNotifierHost(): void {
+    this._object.emit_signal('StatusNotifierHostRegistered', null);
+  }
+
+  /** Takes a bus name, an object path, or the former followed by the latter. */
+  RegisterStatusNotifierItemAsync([service]: [string], invocation: Gio.DBusMethodInvocation): void {
+    const [, busName, path] = service.match(/^([^/]*)(.*)$/s)!;
+    this._add(busName || invocation.get_sender()!, path || DEFAULT_ITEM_PATH);
+    invocation.return_value(null);
+  }
+
+  /** Whether any of the icons belongs to this Flatpak. */
+  hasFlatpak(id: string): boolean {
+    return [...this._items.values()].some((item) => item.flatpakId === id);
+  }
+
+  private _add(busName: string, path: string): void {
+    if (this._items.has(`${busName}${path}`)) return;
+
+    const item = new SniItem(
+      busName,
+      path,
+      () => this._tray.setItem(item),
+      () => this._remove(item),
+    );
+    this._items.set(item.id, item);
+    this._object.emit_signal('StatusNotifierItemRegistered', new GLib.Variant('(s)', [item.id]));
+    this._identify(item, busName);
+  }
+
+  private _remove(item: SniItem): void {
+    item.destroy();
+    this._items.delete(item.id);
+    this._object.emit_signal('StatusNotifierItemUnregistered', new GLib.Variant('(s)', [item.id]));
+    this._tray.removeItem(item.id);
+    this._onAppsChanged();
+  }
+
+  private async _identify(item: SniItem, busName: string): Promise<void> {
+    item.flatpakId = await this._readFlatpakId(busName);
+    if (item.flatpakId && this._items.has(item.id)) this._onAppsChanged();
+  }
+
+  private async _readFlatpakId(busName: string): Promise<string | null> {
     try {
-      Gio.DBus.session.emit_signal(
-        null,
-        SNI_WATCHER_OBJECT,
-        SNI_INTERFACE_NAME,
-        signalName,
-        params,
+      const reply = await Gio.DBus.session.call(
+        'org.freedesktop.DBus',
+        '/org/freedesktop/DBus',
+        'org.freedesktop.DBus',
+        'GetConnectionUnixProcessID',
+        new GLib.Variant('(s)', [busName]),
+        new GLib.VariantType('(u)'),
+        Gio.DBusCallFlags.NONE,
+        -1,
+        this._cancellable,
       );
+      const [pid] = reply.deepUnpack() as [number];
+      const file = Gio.File.new_for_path(`/proc/${pid}/root/.flatpak-info`);
+      const [contents] = await file.load_contents_async(this._cancellable);
+      const info = new GLib.KeyFile();
+      info.load_from_bytes(contents, GLib.KeyFileFlags.NONE);
+      return info.get_string('Application', 'name');
     } catch {
-      // signal emission may fail if unregistered
+      // Applications outside of Flatpak do not have that file.
+      return null;
     }
-  }
-
-  unregisterItem(busName: string, objectPath: string): void {
-    const id = `${busName}${objectPath}`;
-    const idx = this._registeredItems.indexOf(id);
-    if (idx === -1) return;
-    this._registeredItems.splice(idx, 1);
-    this._emitSignal('StatusNotifierItemUnregistered', new GLib.Variant('(s)', [id]));
-    this._onItemUnregistered(busName, objectPath);
-  }
-
-  destroy(): void {
-    if (this._ownNameId) {
-      Gio.DBus.session.unown_name(this._ownNameId);
-      this._ownNameId = 0;
-    }
-    if (this._registrationId) {
-      Gio.DBus.session.unregister_object(this._registrationId);
-      this._registrationId = 0;
-    }
-    this._registeredItems = [];
   }
 }

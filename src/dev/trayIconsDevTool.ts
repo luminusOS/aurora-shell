@@ -1,10 +1,14 @@
+import Gio from 'gi://Gio';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { action, type RuntimeAction } from './protocol.ts';
-import type { TrayItem } from '~/desktop/trayIcons/trayState.ts';
-import { gettext as _ } from '~/shared/i18n.ts';
+import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { ManagedIdle } from '~/core/mainLoop.ts';
+import type { TrayContainer } from '~/desktop/trayIcons/trayContainer.ts';
+import type { TrayItem } from '~/desktop/trayIcons/trayIconItem.ts';
+import { action, type RuntimeAction } from '~/dev/protocol.ts';
 
-const TRAY_ID = 'aurora-tray-icons';
+type FakeItem = TrayItem & { needsAttention: boolean };
+
 const FAKE_ICON_NAMES = [
   'face-smile-symbolic',
   'computer-symbolic',
@@ -16,62 +20,43 @@ const FAKE_ICON_NAMES = [
   'printer-symbolic',
 ] as const;
 
-type AuroraTrayApi = {
-  addItem(item: TrayItem): void;
-  removeItem(id: string): void;
-  notifyAttention(id: string): void;
-  clearAttentionBadge(id: string): void;
-};
-
 export class TrayIconsDevTool {
   readonly key = 'tray-icons';
   readonly title = 'Tray Icons';
 
+  private readonly _scope = new LifecycleScope();
+  private readonly _removeIdle = new ManagedIdle(this._scope);
+  private readonly _items = new Map<string, FakeItem>();
+  private _tray: TrayContainer | null = null;
   private _counter = 0;
-  private _fakeItems = new Map<string, TrayItem>();
   private _attentionEnabled = false;
 
   describe() {
     const tray = this._getTray();
-    const hasFakeItems = this._fakeItems.size > 0;
+    const items = [...this._items.values()];
+    const details = [
+      tray ? `${items.length} fake icons` : 'Tray unavailable',
+      ...items.map(({ tooltip, needsAttention }) => tooltip + (needsAttention ? ' (alert)' : '')),
+    ];
 
-    const actions: RuntimeAction[] = [];
-    const details: string[] = [];
-    details.push(tray ? `${this._fakeItems.size} fake icons` : 'Tray unavailable');
-
-    actions.push(
+    const isEmpty = items.length === 0;
+    const actions: RuntimeAction[] = [
       action('addRandomFakeIcon', 'Add Random Icon', () => this.addRandomFakeIcon(), !tray),
-    );
-    actions.push(
       action(
         'tray-attention',
         this._attentionEnabled ? 'Alerts On' : 'Alert Icons',
         () => this.toggleAttentionOnAll(),
-        !tray || !hasFakeItems,
+        isEmpty,
         this._attentionEnabled,
       ),
-    );
-
-    actions.push(
-      action(
-        'removeAllFakeIcons',
-        'Remove All',
-        () => this.removeAllFakeIcons(),
-        !tray || !hasFakeItems,
-      ),
-    );
-
-    if (hasFakeItems) {
-      for (const item of this._fakeItems.values())
-        details.push((item.tooltip || item.id) + ': ' + (item.status || _('Active')));
-    }
-
+      action('removeAllFakeIcons', 'Remove All', () => this.removeAllFakeIcons(), isEmpty),
+    ];
     return { details, actions };
   }
 
   destroy(): void {
+    this._scope.dispose();
     this.removeAllFakeIcons();
-    this._fakeItems.clear();
   }
 
   addRandomFakeIcon(): string | null {
@@ -84,101 +69,56 @@ export class TrayIconsDevTool {
     if (!tray) return null;
 
     const id = `devtool-fake-${this._counter++}`;
-    const item: TrayItem = {
+    // The Shell still uses the entry after this, so its icon cannot go away yet.
+    const remove = () => this._removeIdle.schedule(() => this.removeFakeIcon(id));
+    const item: FakeItem = {
       id,
-      icon: iconName,
-      status: 'Active',
+      icon: Gio.ThemedIcon.new(iconName),
       tooltip: `DevTool: ${iconName}`,
-      menuItems: [
-        {
-          label: 'Remove Icon',
-          action: () => this.removeFakeIcon(id),
-        },
-      ],
+      needsAttention: this._attentionEnabled,
       activate: () => {},
-      destroy: () => {
-        if (this._fakeItems.get(id) === item) {
-          this._fakeItems.delete(id);
-        }
-      },
+      getMenu: async () => [{ label: 'Remove Icon', enabled: true, activate: remove }],
     };
-
-    this._fakeItems.set(id, item);
-    tray.addItem(item);
-    if (this._attentionEnabled) tray.notifyAttention(id);
+    this._items.set(id, item);
+    tray.setItem(item);
     return id;
   }
 
   removeFakeIcon(id: string): void {
     const tray = this._getTray();
-    if (!tray) return;
+    if (!tray || !this._items.delete(id)) return;
 
-    this._fakeItems.delete(id);
-    tray.clearAttentionBadge(id);
     tray.removeItem(id);
-    if (this._fakeItems.size === 0) this._attentionEnabled = false;
+    if (this._items.size === 0) this._attentionEnabled = false;
   }
 
   removeAllFakeIcons(): void {
-    const tray = this._getTray();
-    if (!tray) return;
-
-    for (const id of [...this._fakeItems.keys()]) {
-      tray.clearAttentionBadge(id);
-      tray.removeItem(id);
-    }
-    this._fakeItems.clear();
-    this._attentionEnabled = false;
+    for (const id of this.fakeItemIds) this.removeFakeIcon(id);
   }
 
   toggleAttentionOnAll(): void {
-    this.setAttentionOnAll(!this._attentionEnabled);
-  }
-
-  setAttentionOnAll(enabled: boolean): void {
     const tray = this._getTray();
     if (!tray) return;
 
-    for (const id of this._fakeItems.keys()) {
-      if (enabled) {
-        tray.notifyAttention(id);
-      } else {
-        tray.clearAttentionBadge(id);
-      }
+    this._attentionEnabled = !this._attentionEnabled;
+    for (const item of this._items.values()) {
+      item.needsAttention = this._attentionEnabled;
+      tray.setItem(item);
     }
-    this._attentionEnabled = enabled;
-  }
-
-  triggerAttentionOnAll(): void {
-    this.setAttentionOnAll(true);
-  }
-
-  clearAttentionOnAll(): void {
-    this.setAttentionOnAll(false);
   }
 
   get fakeItemIds(): string[] {
-    return [...this._fakeItems.keys()];
+    return [...this._items.keys()];
   }
 
-  private _getTray(): AuroraTrayApi | null {
-    const tray = (Main.panel.statusArea as Record<string, unknown>)[TRAY_ID] as
-      | AuroraTrayApi
-      | null
-      | undefined;
-
-    if (
-      !tray ||
-      typeof tray.addItem !== 'function' ||
-      typeof tray.removeItem !== 'function' ||
-      typeof tray.notifyAttention !== 'function' ||
-      typeof tray.clearAttentionBadge !== 'function'
-    ) {
-      this._fakeItems.clear();
+  /** Turning the module off drops its tray, and with it the fake items. */
+  private _getTray(): TrayContainer | null {
+    const tray = (Main.panel.statusArea as any)['aurora-tray-icons'] || null;
+    if (tray !== this._tray) {
+      this._tray = tray;
+      this._items.clear();
       this._attentionEnabled = false;
-      return null;
     }
-
     return tray;
   }
 }

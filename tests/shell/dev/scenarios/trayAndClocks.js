@@ -12,20 +12,20 @@ export async function exerciseTrayIcons(devTool, tray) {
   if (!tool.fakeItemIds.includes(firstId) || !tool.fakeItemIds.includes(secondId))
     throw new Error('Tray Icons did not track fake items after add');
 
+  const { _icons: icons } = tray;
   tool.toggleAttentionOnAll();
-  if (!tray._state?.attentionIds?.has(firstId) || !tray._state?.attentionIds?.has(secondId))
+  if (!icons.get(firstId).needsAttention || !icons.get(secondId).needsAttention)
     throw new Error('Tray Icons did not toggle fake item alerts on');
 
   tool.toggleAttentionOnAll();
-  if (tray._state?.attentionIds?.has(firstId) || tray._state?.attentionIds?.has(secondId))
+  if (icons.get(firstId).needsAttention || icons.get(secondId).needsAttention)
     throw new Error('Tray Icons did not toggle fake item alerts off');
 
-  const removeMenuItem = tray._items
-    ?.get(firstId)
-    ?.trayItem?.menuItems?.find((item) => item.label === 'Remove Icon');
-  if (!removeMenuItem) throw new Error(`Fake tray item "${firstId}" has no Remove Icon action`);
+  const [removeEntry] = await icons.get(firstId)._item.getMenu();
+  if (removeEntry.label !== 'Remove Icon')
+    throw new Error(`Fake tray item "${firstId}" has no Remove Icon action`);
 
-  removeMenuItem.action();
+  removeEntry.activate();
   await Scripting.waitLeisure();
   if (tool.fakeItemIds.includes(firstId))
     throw new Error(`Tray Icons still tracks "${firstId}" after menu removal`);
