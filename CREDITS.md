@@ -10,9 +10,7 @@ Icons (`data/icons/hicolor/scalable/actions/`):
 
 - `bbm-bluetooth-symbolic.svg`
 - `bbm-bluetooth-connected-symbolic.svg`
-- `bbm-bluetooth-connecting-animated-symbolic.svg`
 - `bbm-bluetooth-connecting-1-symbolic.svg` … `bbm-bluetooth-connecting-4-symbolic.svg`
-- `bbm-bluetooth-disconnecting-animated-symbolic.svg`
 - `bbm-bluetooth-disconnecting-1-symbolic.svg` … `bbm-bluetooth-disconnecting-4-symbolic.svg`
 
 These icons remain the work of their original author and are used under the terms of the Bluetooth-Battery-Meter project's license.
