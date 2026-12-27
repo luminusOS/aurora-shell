@@ -1,43 +1,39 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import { isIOError } from '~/core/ioErrors.ts';
 import { logger } from '~/core/logger.ts';
-import { parseRecentXbel, type RecentMenuItem } from '~/panel/auroraMenuState.ts';
 
-const LOG_PREFIX = 'AuroraMenu';
+Gio._promisify(Gio.File.prototype, 'load_contents_async');
 
-// @ts-ignore — _promisify is a GJS extension not reflected in .d.ts
-Gio._promisify(Gio.File.prototype, 'load_bytes_async');
-// @ts-ignore
-Gio._promisify(Gio.File.prototype, 'query_info_async');
+export type RecentItem = { uri: string; title: string };
 
-export async function readRecentMenuItems(
+function getName(uri: string): string {
+  if (uri.startsWith('file:')) return Gio.File.new_for_uri(uri).get_basename() || uri;
+
+  return GLib.Uri.unescape_string(uri, null) || uri;
+}
+
+/** Reads what applications have opened last, the newest first. */
+export async function readRecentItems(
   limit: number,
-  cancellable: Gio.Cancellable | null = null,
-): Promise<RecentMenuItem[]> {
-  const file = Gio.File.new_for_path(
-    GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']),
-  );
+  cancellable: Gio.Cancellable,
+): Promise<RecentItem[]> {
+  const path = GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']);
+  const bookmarks = new GLib.BookmarkFile();
   try {
-    await file.query_info_async(
-      'standard::type',
-      Gio.FileQueryInfoFlags.NONE,
-      GLib.PRIORITY_DEFAULT,
-      cancellable,
-    );
-    const [bytes] = await file.load_bytes_async(cancellable);
-    const data = bytes.get_data();
-    return data ? parseRecentXbel(new TextDecoder().decode(data), limit) : [];
+    const [contents] = await Gio.File.new_for_path(path).load_contents_async(cancellable);
+    bookmarks.load_from_data(contents);
   } catch (error) {
-    if (error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) {
-      throw error;
-    }
-
-    if (error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND)) {
-      return [];
-    }
-
-    logger.warn(`Failed to read recent items: ${error}`, { prefix: LOG_PREFIX });
+    if (!cancellable.is_cancelled() && !isIOError(error, Gio.IOErrorEnum.NOT_FOUND))
+      logger.warn('Could not read the recent items', { prefix: 'AuroraMenu' }, error);
     return [];
   }
+
+  return bookmarks
+    .get_uris()
+    .map((uri) => ({ uri, time: bookmarks.get_modified_date_time(uri).to_unix() }))
+    .sort((a, b) => b.time - a.time)
+    .slice(0, limit)
+    .map(({ uri }) => ({ uri, title: bookmarks.get_title(uri) || getName(uri) }));
 }
