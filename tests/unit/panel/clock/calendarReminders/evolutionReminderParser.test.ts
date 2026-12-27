@@ -8,19 +8,23 @@ function reminder(ics: string, alarm = 'alarm-1\trecurrence-1'): string {
 }
 
 test('evolutionReminderParser: parses identity, escaped text and folded titles', () => {
-  const event = parseEvolutionReminderEntry(
+  const parsed = parseEvolutionReminderEntry(
     reminder(
       ['BEGIN:VEVENT', 'UID:event-1', 'SUMMARY:Planning\\,', '  weekly', 'END:VEVENT'].join('\r\n'),
     ),
   );
 
-  assert.ok(event);
-  assert.equal(event.id, 'source-1\nalarm-1\trecurrence-1\n1700000000');
-  assert.equal(event.calendarUuid, 'source-1:event-1');
-  assert.equal(event.title, 'Planning, weekly');
-  assert.equal(event.triggerEpochSeconds, 1700000000);
-  assert.equal(event.startEpochSeconds, 1700000060);
-  assert.equal(event.endEpochSeconds, 1700003660);
+  assert.deepEqual(parsed, {
+    id: 'source-1\nalarm-1\trecurrence-1\n1700000000',
+    triggerEpochSeconds: 1700000000,
+    event: {
+      calendarUuid: 'source-1:event-1',
+      title: 'Planning, weekly',
+      startEpochSeconds: 1700000060,
+      endEpochSeconds: 1700003660,
+      isAllDay: false,
+    },
+  });
 });
 
 test('evolutionReminderParser: rejects malformed reminders', () => {

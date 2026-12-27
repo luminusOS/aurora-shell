@@ -1,198 +1,115 @@
 import GLib from 'gi://GLib';
+import { formatTime } from 'resource:///org/gnome/shell/misc/dateUtils.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { LifecycleScope, type ManagedSource } from '~/core/lifecycleScope.ts';
-import { createManagedSource } from '~/core/mainLoop.ts';
+import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { createManagedTimeout } from '~/core/mainLoop.ts';
 import type { SettingsManager } from '~/core/settings.ts';
-import { action, type RuntimeAction } from './protocol.ts';
 import type { Module } from '~/module.ts';
-import { CalendarReminders } from '~/panel/clock/calendarReminders/calendarReminders.ts';
-import type { CalendarEvent } from '~/panel/clock/calendarReminders/calendarRemindersLogic.ts';
-import { gettext as _ } from '~/shared/i18n.ts';
+import {
+  getEvolutionSettings,
+  REMINDERS_KEY,
+} from '~/panel/clock/calendarReminders/evolutionReminders.ts';
+import { action } from './protocol.ts';
 
-const DEVTOOL_SOURCE_KEY = 'aurora-devtool';
+const MODULE_KEY = 'calendar-reminders';
+const CALENDAR = 'aurora-dev';
+const MINUTE_MS = 60_000;
 
+type ShellEvent = { id: string; summary: string; date: Date; end: Date };
+
+/** Adds events to the calendar of the Shell, which Calendar Reminders follows. */
 export class CalendarRemindersDevTool {
-  readonly key = 'calendar-reminders';
+  readonly key = MODULE_KEY;
   readonly title = 'Calendar Reminders';
 
-  private _events: CalendarEvent[] = [];
+  private readonly _dateMenu: any = Main.panel.statusArea.dateMenu;
+  private readonly _scope = new LifecycleScope();
   private _withReminder = true;
-  private _lifecycle = new LifecycleScope();
-  private _reminderTimers = new Set<ManagedSource>();
 
   constructor(
     private readonly _settings: SettingsManager,
     private readonly _getModule: (key: string) => Module | null,
-  ) {
-    this._lifecycle.connect(_settings, 'changed::calendar-reminders-alerts-enabled', () => {
-      if (!_settings.getBoolean('calendar-reminders-alerts-enabled')) this._clearReminderTimers();
-    });
-    this._lifecycle.connect(_settings, 'changed::module-calendar-reminders', () => {
-      if (!_settings.getBoolean('module-calendar-reminders')) this.clearEvents();
-    });
+  ) {}
+
+  get events(): ShellEvent[] {
+    const events: ShellEvent[] = [...this._dateMenu._eventSource._events.values()];
+    return events.filter(({ id }) => id.startsWith(CALENDAR));
   }
 
   describe() {
-    const calendarReminders = this._getCalendarReminders();
-    const actions: RuntimeAction[] = [];
-    const details: string[] = [];
-    details.push(
-      calendarReminders
-        ? `${this._events.length} fake events, ${calendarReminders.eventCount} available`
-        : 'Calendar Reminders disabled',
-    );
-
-    if (this._events.length) {
-      for (const event of this._events) {
-        const time = new Date(event.startEpochSeconds * 1000).toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        });
-        details.push(
-          event.title + ': ' + `${time} · ${this._withReminder ? _('reminder') : _('no reminder')}`,
-        );
-      }
-    }
-
-    actions.push(action('addSoonEvent', 'Add Soon', () => this.addSoonEvent(), !calendarReminders));
-    actions.push(
-      action('addCurrentEvent', 'Add Now', () => this.addCurrentEvent(), !calendarReminders),
-    );
-
-    actions.push(
-      action(
-        'calendar-with-reminder',
-        'With Reminder',
-        () => this.setWithReminder(!this._withReminder),
-        !calendarReminders,
-        this._withReminder,
-      ),
-    );
-    actions.push(
-      action(
-        'triggerAlert',
-        'Trigger Alert',
-        () => this.triggerAlert(),
-        !calendarReminders || this._events.length === 0,
-      ),
-    );
-
-    actions.push(
-      action('openCalendar', 'Open Calendar', () => this.openCalendar(), !calendarReminders),
-    );
-    actions.push(
-      action(
-        'clearEvents',
-        'Clear Fake',
-        () => this.clearEvents(),
-        !calendarReminders || this._events.length === 0,
-      ),
-    );
-
-    return { details, actions };
+    const { events } = this;
+    const isDisabled = !this._getModule(MODULE_KEY);
+    const isEmpty = events.length === 0;
+    return {
+      details: [
+        isDisabled ? 'Calendar Reminders disabled' : `${events.length} fake events`,
+        ...events.map(({ summary, date }) => `${summary}: ${formatTime(date, { timeOnly: true })}`),
+      ],
+      actions: [
+        action('addSoonEvent', 'Add Soon', () => this.addEvent(1), isDisabled),
+        action('addCurrentEvent', 'Add Now', () => this.addEvent(0), isDisabled),
+        action(
+          'calendar-with-reminder',
+          'With Reminder',
+          () => this.setWithReminder(!this._withReminder),
+          isDisabled,
+          this._withReminder,
+        ),
+        action('triggerAlert', 'Trigger Alert', () => this.remind(events[0]!), isEmpty),
+        action('openCalendar', 'Open Calendar', () => this._dateMenu.menu.open(), isDisabled),
+        action('clearEvents', 'Clear Fake', () => this.clearEvents(), isEmpty),
+      ],
+    };
   }
 
   destroy(): void {
+    this._scope.dispose();
     this.clearEvents();
-    this._lifecycle.dispose();
   }
 
-  addSoonEvent(): string | null {
-    return this._addEvent('Dev event in 1 minute', 1);
+  setWithReminder(withReminder: boolean): void {
+    this._withReminder = withReminder;
   }
 
-  addCurrentEvent(): string | null {
-    return this._addEvent('Dev event now', 0);
+  addEvent(minutesToStart: number): void {
+    const { _eventSource: source } = this._dateMenu;
+    const date = new Date(Date.now() + minutesToStart * MINUTE_MS);
+    const event: ShellEvent = {
+      id: `${CALENDAR}\n${GLib.uuid_string_random()}\n`,
+      summary: minutesToStart > 0 ? 'Dev event in 1 minute' : 'Dev event now',
+      date,
+      end: new Date(date.getTime() + 30 * MINUTE_MS),
+    };
+    source._events.set(event.id, event);
+    source.emit('changed');
+
+    if (!this._withReminder) return;
+
+    createManagedTimeout(this._scope).schedule(minutesToStart * MINUTE_MS, () => {
+      if (source._events.has(event.id)) this.remind(event);
+    });
   }
 
-  setWithReminder(enabled: boolean): void {
-    this._withReminder = enabled;
-  }
+  /** Does what Evolution does at the time of a reminder. */
+  remind({ id, summary, date, end }: ShellEvent): boolean {
+    const evolution = getEvolutionSettings();
+    const isEnabled =
+      this._getModule(MODULE_KEY) !== null &&
+      this._settings.getBoolean('calendar-reminders-alerts-enabled');
+    if (!evolution || !isEnabled) return false;
 
-  triggerAlert(): boolean {
-    const calendarReminders = this._getCalendarReminders();
-    const event = this._events[0];
-    if (!calendarReminders || !event) return false;
-
-    const triggered = calendarReminders.showAlert(event.id);
-    return triggered;
-  }
-
-  openCalendar(): boolean {
-    const calendarReminders = this._getCalendarReminders();
-    if (!calendarReminders) return false;
-
-    return calendarReminders.openMenu();
+    const [calendar, event] = id.split('\n');
+    const alarm = GLib.uuid_string_random();
+    const times = [Date.now(), date.getTime(), end.getTime()].map((ms) => Math.floor(ms / 1000));
+    const ics = `UID:${event}\nSUMMARY:${summary}`;
+    evolution.set_strv(REMINDERS_KEY, [[calendar, alarm, ...times, ics].join('\n')]);
+    return true;
   }
 
   clearEvents(): void {
-    this._clearReminderTimers();
-    this._events = [];
-    this._getCalendarReminders()?.clearSourceEvents(DEVTOOL_SOURCE_KEY);
-  }
-
-  get devEventCount(): number {
-    return this._events.length;
-  }
-
-  get activeAlertEventId(): string | null {
-    const calendarReminders = this._getCalendarReminders();
-    if (!calendarReminders) return null;
-
-    return calendarReminders.activeAlertEventId;
-  }
-
-  private _getCalendarReminders(): CalendarReminders | null {
-    const module = this._getModule('calendar-reminders');
-    return module instanceof CalendarReminders ? module : null;
-  }
-
-  private _addEvent(title: string, startsInMinutes: number): string | null {
-    const calendarReminders = this._getCalendarReminders();
-    if (!calendarReminders) return null;
-
-    const now = Math.floor(Date.now() / 1000);
-    const startEpochSeconds = now + Math.round(startsInMinutes * 60);
-    const id = `aurora-dev-event-${GLib.uuid_string_random()}`;
-    const event: CalendarEvent = {
-      id,
-      title,
-      startEpochSeconds,
-      endEpochSeconds: startEpochSeconds + 30 * 60,
-      sourceId: DEVTOOL_SOURCE_KEY,
-      sourceName: 'Aurora DevTool',
-      isAllDay: false,
-    };
-
-    this._events = [...this._events, event];
-    calendarReminders.setSourceEvents(DEVTOOL_SOURCE_KEY, this._events);
-    if (this._withReminder && this._settings.getBoolean('calendar-reminders-alerts-enabled')) {
-      if (startsInMinutes === 0) {
-        calendarReminders.showReminder(event);
-      } else {
-        const timer = createManagedSource(this._lifecycle);
-        this._reminderTimers.add(timer);
-        timer.replace(() =>
-          GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, startsInMinutes * 60, () => {
-            timer.complete();
-            this._reminderTimers.delete(timer);
-            const activeModule = this._getCalendarReminders();
-            if (
-              activeModule &&
-              activeModule.getSourceEvents(DEVTOOL_SOURCE_KEY).some((item) => item.id === event.id)
-            ) {
-              activeModule.showReminder(event);
-            }
-            return GLib.SOURCE_REMOVE;
-          }),
-        );
-      }
-    }
-    return id;
-  }
-
-  private _clearReminderTimers(): void {
-    for (const timer of this._reminderTimers) timer.clear();
-    this._reminderTimers.clear();
+    const { _eventSource: source } = this._dateMenu;
+    for (const { id } of this.events) source._events.delete(id);
+    source.emit('changed');
   }
 }

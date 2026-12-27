@@ -1,109 +1,68 @@
-import { action, type RuntimeAction } from './protocol.ts';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import type { Module } from '~/module.ts';
-import { WeatherClock } from '~/panel/clock/weatherClock/weatherClock.ts';
-import { gettext as _ } from '~/shared/i18n.ts';
+import { action } from './protocol.ts';
 
-const DEVTOOL_SOURCE_KEY = 'aurora-devtool';
-
+/** Replaces the weather that the Shell knows, which the Weather Clock follows. */
 export class WeatherClockDevTool {
   readonly key = 'weather-clock';
   readonly title = 'Weather Clock';
 
-  private _preview = _('No fake weather');
-  private _previewOwner: WeatherClock | null = null;
+  private readonly _client: any = Main.panel.statusArea.dateMenu?._weatherItem?._weatherClient;
+  private _preview = 'No fake weather';
 
   constructor(private readonly _getModule: (key: string) => Module | null) {}
 
   describe() {
-    const weatherClock = this._getWeatherClock();
-    if (weatherClock !== this._previewOwner) {
-      this._preview = _('No fake weather');
-      this._previewOwner = null;
-    }
-    const actions: RuntimeAction[] = [];
-    const details: string[] = [];
-    details.push(
-      weatherClock ? `Visible: ${weatherClock.isVisible ? 'yes' : 'no'}` : 'Weather Clock disabled',
-    );
-    details.push(this._preview);
-
-    actions.push(action('showSunny', 'Sunny', () => this.showSunny(), !weatherClock));
-    actions.push(action('showRain', 'Rain', () => this.showRain(), !weatherClock));
-
-    actions.push(action('showOffline', 'Offline', () => this.showOffline(), !weatherClock));
-
-    actions.push(
-      action('showUnavailable', 'Unavailable', () => this.showUnavailable(), !weatherClock),
-    );
-    actions.push(action('clearWeather', 'Clear Fake', () => this.clearWeather(), !weatherClock));
-
-    return { details, actions };
+    const isDisabled = !this._getModule('weather-clock');
+    return {
+      details: [isDisabled ? 'Weather Clock disabled' : this._preview],
+      actions: [
+        action('showSunny', 'Sunny', () => this.showWeather('weather-clear', 24), isDisabled),
+        action('showRain', 'Rain', () => this.showWeather('weather-showers', 18), isDisabled),
+        action('showUnavailable', 'Unavailable', () => this.showUnavailable(), isDisabled),
+        action('clearWeather', 'Clear Fake', () => this.clearWeather(), isDisabled),
+      ],
+    };
   }
 
   destroy(): void {
     this.clearWeather();
   }
 
-  showSunny(): boolean {
-    return this._setSnapshot(
-      {
-        iconName: 'weather-clear-symbolic',
-        temperature: '24°',
-        description: 'Clear sky',
-      },
-      '24° · Clear sky',
-    );
+  showWeather(name: string, temperature: number): void {
+    this.clearWeather();
+    const { info } = this._client;
+    this._replace('info', {
+      location: info.location,
+      is_valid: () => true,
+      network_error: () => false,
+      get_forecast_list: () => [],
+      get_symbolic_icon_name: () => `${name}-symbolic`,
+      get_value_temp: () => [true, temperature],
+    });
+    this._replace('available', true);
+    this._show(`${temperature}°`);
   }
 
-  showRain(): boolean {
-    return this._setSnapshot(
-      {
-        iconName: 'weather-showers-symbolic',
-        temperature: '18°',
-        description: 'Rain showers',
-      },
-      '18° · Rain showers',
-    );
-  }
-
-  showOffline(): boolean {
-    return this._setSnapshot({ hasConnectivity: false }, _('Offline'));
-  }
-
-  showUnavailable(): boolean {
-    return this._setSnapshot({ available: false }, _('Weather service unavailable'));
+  showUnavailable(): void {
+    this.clearWeather();
+    this._replace('available', false);
+    this._show('Unavailable');
   }
 
   clearWeather(): void {
-    const weatherClock = this._getWeatherClock();
-    if (weatherClock) weatherClock.clearWeatherSnapshot(DEVTOOL_SOURCE_KEY);
-
-    this._preview = _('No fake weather');
-    this._previewOwner = null;
+    delete this._client.info;
+    delete this._client.available;
+    this._show('No fake weather');
   }
 
-  get isVisible(): boolean {
-    const weatherClock = this._getWeatherClock();
-    if (!weatherClock) return false;
-
-    return weatherClock.isVisible;
+  private _replace(property: string, value: unknown): void {
+    Object.defineProperty(this._client, property, { configurable: true, value });
   }
 
-  private _setSnapshot(
-    snapshot: Parameters<WeatherClock['setWeatherSnapshot']>[1],
-    preview: string,
-  ): boolean {
-    const weatherClock = this._getWeatherClock();
-    if (!weatherClock) return false;
-
-    weatherClock.setWeatherSnapshot(DEVTOOL_SOURCE_KEY, snapshot);
+  private _show(preview: string): void {
     this._preview = preview;
-    this._previewOwner = weatherClock;
-    return true;
-  }
-
-  private _getWeatherClock(): WeatherClock | null {
-    const module = this._getModule('weather-clock');
-    return module instanceof WeatherClock ? module : null;
+    this._client.emit('changed');
   }
 }

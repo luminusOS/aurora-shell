@@ -38,7 +38,7 @@ If no module appears, inspect the extension state with `gnome-extensions info`. 
 
 The manager requires an enabled GSettings switch and a compatible runtime. The current catalog uses desktop role without manifest capability requirements. On a mobile-only topology, Aurora currently adds a desktop fallback role, so a missing UI usually means an optional dependency or Shell surface is absent rather than role gating.
 
-Weather Clock needs the GNOME Weather schema and usable weather data. Bluetooth, audio, calendar, power-menu, and tray features wait for their corresponding Shell surfaces. Check the dependency in the [module reference](module-reference.md) and the first module-prefixed warning in the journal.
+Weather Clock needs GNOME Weather with a location. Bluetooth, audio, calendar, power-menu, and tray features wait for their corresponding Shell surfaces. Check the dependency in the [module reference](module-reference.md) and the first module-prefixed warning in the journal.
 
 ## Toolbox failures
 
