@@ -1,64 +1,30 @@
-import { gettext as _ } from '~/shared/i18n.ts';
-
 import type { ExtensionContext } from '~/core/context.ts';
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { followSettings } from '~/core/settings.ts';
 import { Module } from '~/module.ts';
 import { DndOnShare } from '~/privacy/dndOnShare.ts';
 import { PrivacyPanel } from '~/privacy/privacyPanel.ts';
 
-const DND_KEY = 'privacy-dnd-on-share';
-const PANEL_KEY = 'privacy-panel';
-
+/** Protects the user while the screen is shared. */
 export class PrivacyModule extends Module {
-  private _dndOnShare: DndOnShare | null = null;
-  private _privacyPanel: PrivacyPanel | null = null;
-  private _lifecycle: LifecycleScope | null = null;
-
-  constructor(context: ExtensionContext) {
-    super(context);
-  }
-
   override enable(): void {
-    this.disable();
-    this._lifecycle = new LifecycleScope();
-
-    this._applyDnd();
-    this._applyPanel();
-
-    const settings = this.context.settings;
-    this._lifecycle.connect(settings, `changed::${DND_KEY}`, () => this._applyDnd());
-    this._lifecycle.connect(settings, `changed::${PANEL_KEY}`, () => this._applyPanel());
+    this._enableWith('privacy-dnd-on-share', DndOnShare);
+    this._enableWith('privacy-panel', PrivacyPanel);
   }
 
   override disable(): void {
-    this._lifecycle?.dispose();
-    this._lifecycle = null;
-
-    this._dndOnShare?.disable();
-    this._dndOnShare = null;
-    this._privacyPanel?.disable();
-    this._privacyPanel = null;
+    this.scope.dispose();
   }
 
-  private _applyDnd(): void {
-    const enabled = this.context.settings.getBoolean(DND_KEY);
-    if (enabled && !this._dndOnShare) {
-      this._dndOnShare = new DndOnShare(this.context);
-      this._dndOnShare.enable();
-    } else if (!enabled && this._dndOnShare) {
-      this._dndOnShare.disable();
-      this._dndOnShare = null;
-    }
-  }
+  /** Enables a part for as long as its setting is on. */
+  private _enableWith(key: string, Part: new (context: ExtensionContext) => Module): void {
+    const { settings } = this.context;
+    let part: Module | null = null;
+    this.scope.onDispose(() => part?.disable());
 
-  private _applyPanel(): void {
-    const enabled = this.context.settings.getBoolean(PANEL_KEY);
-    if (enabled && !this._privacyPanel) {
-      this._privacyPanel = new PrivacyPanel(this.context);
-      this._privacyPanel.enable();
-    } else if (!enabled && this._privacyPanel) {
-      this._privacyPanel.disable();
-      this._privacyPanel = null;
-    }
+    followSettings(this.scope, settings, [key], () => {
+      part?.disable();
+      part = settings.getBoolean(key) ? new Part(this.context) : null;
+      part?.enable();
+    });
   }
 }

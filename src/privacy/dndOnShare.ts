@@ -1,74 +1,29 @@
-import type { ExtensionContext } from '~/core/context.ts';
-import { logger } from '~/core/logger.ts';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import { Module } from '~/module.ts';
-import type { SettingsManager } from '~/core/settings.ts';
-import { getSharingIndicator } from '~/privacy/sharingIndicator.ts';
 
-const NOTIFICATIONS_SCHEMA = 'org.gnome.desktop.notifications';
 const SHOW_BANNERS_KEY = 'show-banners';
-const LOG_PREFIX = 'DndOnShare';
 
+/** Turns notifications off while the screen is shared, unless they are off already. */
 export class DndOnShare extends Module {
-  private _notificationsSettings: SettingsManager | null = null;
-  private _savedShowBannersState: boolean | null = null;
-
-  constructor(context: ExtensionContext) {
-    super(context);
-  }
-
   override enable(): void {
-    const indicator = getSharingIndicator();
+    const { screenSharing: indicator } = Main.panel.statusArea;
+    if (!indicator) return;
 
-    if (indicator) {
-      this._notificationsSettings = this.context.settings.getSchema(NOTIFICATIONS_SCHEMA);
+    const settings = this.context.settings.getSchema('org.gnome.desktop.notifications');
+    let isMuted = false;
+    const setMuted = (muted: boolean): void => {
+      if (muted === isMuted || (muted && !settings.getBoolean(SHOW_BANNERS_KEY))) return;
 
-      (indicator as any).connectObject(
-        'notify::visible',
-        () => {
-          this._syncDndState(indicator.visible);
-        },
-        this,
-      );
-
-      if (indicator.visible) {
-        this._syncDndState(true);
-      }
-    } else {
-      logger.warn('Screen sharing indicator not found', { prefix: LOG_PREFIX });
-    }
+      isMuted = muted;
+      settings.setBoolean(SHOW_BANNERS_KEY, !muted);
+    };
+    this.scope.onDispose(() => setMuted(false));
+    this.scope.connect(indicator, 'notify::visible', () => setMuted(indicator.visible));
+    setMuted(indicator.visible);
   }
 
   override disable(): void {
-    const indicator = getSharingIndicator();
-    if (indicator) {
-      (indicator as any).disconnectObject(this);
-    }
-
-    this._restoreState();
-    this._notificationsSettings = null;
-  }
-
-  private _syncDndState(isSharing: boolean): void {
-    if (!this._notificationsSettings) return;
-
-    if (isSharing) {
-      const isCurrentlyShowingBanners = this._notificationsSettings.getBoolean(SHOW_BANNERS_KEY);
-
-      if (isCurrentlyShowingBanners) {
-        this._savedShowBannersState = true;
-        this._notificationsSettings.setBoolean(SHOW_BANNERS_KEY, false);
-      } else {
-        this._savedShowBannersState = null;
-      }
-    } else {
-      this._restoreState();
-    }
-  }
-
-  private _restoreState(): void {
-    if (this._notificationsSettings && this._savedShowBannersState !== null) {
-      this._notificationsSettings.setBoolean(SHOW_BANNERS_KEY, this._savedShowBannersState);
-      this._savedShowBannersState = null;
-    }
+    this.scope.dispose();
   }
 }
