@@ -2,57 +2,29 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  type ClipboardEntrySnapshot,
-  encodeAddOp,
-  encodeCompactedLog,
-  encodeDeleteOp,
-  encodeMoveOp,
-  encodePinOp,
-  encodeUnpinOp,
+  type ClipboardEntry,
+  encodeAdd,
+  encodeLog,
+  encodeOperation,
+  type ImageEntry,
   parseClipboardLog,
-  removeClipboardEntry,
+  type TextEntry,
 } from '~/clipboard/clipboardLog.ts';
 
-type ReferenceOp =
-  | {
-      op: 'add';
-      id: string;
-      kind?: 'text' | 'image';
-      text: string;
-      timestamp: number;
-      mimeType?: string;
-      filePath?: string;
-      contentKey?: string;
-    }
-  | { op: 'delete' | 'move' | 'pin' | 'unpin'; id: string };
-
-const alpha = {
-  id: '1',
-  kind: 'text' as const,
-  text: 'alpha',
+const textEntry = (id: number, text: string): TextEntry => ({
+  id: String(id),
+  kind: 'text',
+  text,
   pinned: false,
-  timestamp: 1,
-  contentKey: 'text:alpha',
-};
-const beta = {
-  id: '2',
-  kind: 'text' as const,
-  text: 'beta',
-  pinned: false,
-  timestamp: 2,
-  contentKey: 'text:beta',
-};
-const gamma = {
-  id: '3',
-  kind: 'text' as const,
-  text: 'gamma',
-  pinned: false,
-  timestamp: 3,
-  contentKey: 'text:gamma',
-};
-const image = {
+  timestamp: id,
+  contentKey: `text:${text}`,
+});
+const alpha = textEntry(1, 'alpha');
+const beta = textEntry(2, 'beta');
+const gamma = textEntry(3, 'gamma');
+const image: ImageEntry = {
   id: '4',
-  kind: 'image' as const,
+  kind: 'image',
   text: 'Image',
   pinned: false,
   timestamp: 4,
@@ -61,205 +33,141 @@ const image = {
   contentKey: 'image:image/png:4-deadbeef',
 };
 
-test('clipboard log parses append-only add operations newest first', () => {
-  const state = parseClipboardLog(encodeAddOp(alpha) + encodeAddOp(beta));
+const addAll = (...entries: ClipboardEntry[]) => entries.map(encodeAdd).join('');
 
-  assert.deepEqual(
-    state.history.map((entry) => entry.text),
-    ['beta', 'alpha'],
-  );
-  assert.equal(state.nextId, 3);
+test('added entries come back complete, from the oldest to the newest', () => {
+  assert.deepEqual(parseClipboardLog(addAll(alpha, image, beta)), {
+    entries: [alpha, image, beta],
+    nextId: 5,
+    operations: 3,
+    damaged: false,
+  });
 });
 
-test('clipboard log applies move, pin, unpin and delete operations', () => {
-  const state = parseClipboardLog(
-    encodeAddOp(alpha) +
-      encodeAddOp(beta) +
-      encodeAddOp(gamma) +
-      encodeMoveOp(alpha.id) +
-      encodePinOp(beta.id) +
-      encodeUnpinOp(beta.id) +
-      encodeDeleteOp(gamma.id),
-  );
-
-  assert.deepEqual(
-    state.history.map((entry) => entry.text),
-    ['beta', 'alpha'],
-  );
-  assert.deepEqual(state.pinned, []);
-  assert.equal(state.wastedOps, 5);
+test('an empty log has no entries', () => {
+  for (const source of ['', '\n'])
+    assert.deepEqual(parseClipboardLog(source), {
+      entries: [],
+      nextId: 1,
+      operations: 0,
+      damaged: false,
+    });
 });
 
-test('clipboard log compaction preserves current order and pinned state', () => {
-  const compacted = encodeCompactedLog([
-    { ...beta, pinned: false },
-    { ...alpha, pinned: true },
-  ]);
-  const state = parseClipboardLog(compacted);
-
-  assert.deepEqual(
-    state.history.map((entry) => entry.text),
-    ['beta'],
+test('moving, pinning and unpinning make an entry the newest one', () => {
+  const log = parseClipboardLog(
+    addAll(alpha, beta, gamma, image) +
+      encodeOperation('move', alpha) +
+      encodeOperation('pin', gamma) +
+      encodeOperation('pin', beta) +
+      encodeOperation('unpin', beta) +
+      encodeOperation('delete', image),
   );
-  assert.deepEqual(
-    state.pinned.map((entry) => entry.text),
-    ['alpha'],
+
+  assert.deepEqual(log.entries, [alpha, { ...gamma, pinned: true }, beta]);
+  assert.equal(log.operations, 9);
+});
+
+test('operations of deleted entries are ignored', () => {
+  const log = parseClipboardLog(
+    addAll(alpha) +
+      encodeOperation('delete', alpha) +
+      encodeOperation('pin', alpha) +
+      encodeOperation('move', beta),
   );
-  assert.equal(state.wastedOps, 0);
+
+  assert.deepEqual(log.entries, []);
+  assert.equal(log.nextId, 2);
 });
 
-test('clipboard log preserves image metadata', () => {
-  const state = parseClipboardLog(encodeAddOp(image));
+test('a log written again keeps order and pins, without other operations', () => {
+  const entries = [beta, { ...image, pinned: true }, alpha];
+  const operations = encodeLog(entries);
 
-  assert.equal(state.history[0]?.kind, 'image');
-  assert.equal(state.history[0]?.mimeType, 'image/png');
-  assert.equal(state.history[0]?.filePath, '/tmp/aurora-clipboard-test.png');
-  assert.equal(state.history[0]?.contentKey, 'image:image/png:4-deadbeef');
+  assert.equal(operations.length, 4);
+  assert.deepEqual(parseClipboardLog(operations.join('')).entries, entries);
 });
 
-test('clipboard entries are removed by identity', () => {
-  const entries = [alpha, beta];
+test('link previews are not saved', () => {
+  const link = { ...alpha, preview: { title: 'Title', description: '' } };
 
-  removeClipboardEntry(entries, alpha);
-  removeClipboardEntry(entries, alpha);
-
-  assert.deepEqual(entries, [beta]);
+  assert.deepEqual(parseClipboardLog(encodeAdd(link)).entries, [alpha]);
 });
 
-test('clipboard log replay matches array reference for deterministic mixed operations', () => {
+test('a damaged log keeps the operations that can be read', () => {
+  const cutOperation = encodeAdd(beta).slice(0, 20);
+  const interrupted = parseClipboardLog(addAll(alpha) + cutOperation);
+  assert.deepEqual(interrupted.entries, [alpha]);
+  assert.equal(interrupted.damaged, true);
+
+  const joined = parseClipboardLog(addAll(alpha) + cutOperation + addAll(beta, gamma));
+  assert.deepEqual(joined.entries, [alpha, gamma]);
+  assert.equal(joined.damaged, true);
+
+  assert.equal(parseClipboardLog(addAll(alpha).trimEnd()).damaged, true);
+});
+
+test('replay matches a reference that keeps two lists', () => {
   let randomState = 0x5eed1234;
   const random = (limit: number): number => {
     randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
     return randomState % limit;
   };
-  const operations: ReferenceOp[] = [];
 
-  for (let index = 0; index < 2_000; index++) {
-    const id = String(random(80) + 1);
-    const operation = random(10);
-    if (operation < 4) {
-      operations.push({
-        op: 'add',
-        id,
-        kind: operation === 0 ? 'image' : 'text',
-        text: `entry-${index}`,
-        timestamp: index,
-        mimeType: operation === 0 ? 'image/png' : undefined,
-        filePath: operation === 0 ? `/tmp/${index}.png` : undefined,
-        contentKey: operation % 2 === 0 ? `key-${index}` : undefined,
-      });
-    } else {
-      const names = ['delete', 'move', 'pin', 'unpin'] as const;
-      operations.push({ op: names[random(names.length)], id });
+  let source = '';
+  const pinned: ClipboardEntry[] = [];
+  const history: ClipboardEntry[] = [];
+  for (let index = 1; index <= 2_000; index++) {
+    const entries = [...pinned, ...history];
+    if (entries.length < 5 || random(10) < 4) {
+      const entry =
+        random(4) === 0 ? { ...image, id: String(index) } : textEntry(index, `${index}`);
+      source += encodeAdd(entry);
+      history.unshift(entry);
+      continue;
     }
+
+    const entry = entries[random(entries.length)]!;
+    const operation = (['delete', 'move', 'pin', 'unpin'] as const)[random(4)]!;
+    source += encodeOperation(operation, entry);
+    const list = entry.pinned ? pinned : history;
+    list.splice(list.indexOf(entry), 1);
+    if (operation === 'delete') continue;
+
+    if (operation !== 'move') entry.pinned = operation === 'pin';
+    (entry.pinned ? pinned : history).unshift(entry);
   }
 
-  const validSource = operations.map((operation) => JSON.stringify(operation) + '\n').join('');
-  const malformedTail = '{"op":"add"';
-
+  const newestFirst = parseClipboardLog(source).entries.reverse();
   assert.deepEqual(
-    parseClipboardLog(validSource + malformedTail),
-    parseClipboardLogReference(validSource),
+    newestFirst.filter((entry) => entry.pinned),
+    pinned,
+  );
+  assert.deepEqual(
+    newestFirst.filter((entry) => !entry.pinned),
+    history,
   );
 });
 
-test('large clipboard log replay avoids array scans while preserving order', () => {
-  const operations: string[] = [];
-  const entryCount = 20_000;
-  for (let index = 1; index <= entryCount; index++) {
-    operations.push(
-      JSON.stringify({ op: 'add', id: String(index), text: `entry-${index}`, timestamp: index }),
-    );
-  }
-  for (let index = 1; index <= entryCount; index++) {
-    operations.push(JSON.stringify({ op: 'move', id: String(index) }));
-  }
+test('replaying a large log does not search through arrays', () => {
+  const entries = Array.from({ length: 20_000 }, (_, index) => textEntry(index + 1, `${index}`));
+  const source =
+    addAll(...entries) + entries.map((entry) => encodeOperation('move', entry)).join('');
 
   const originalIndexOf = Array.prototype.indexOf;
-  let arrayScans = 0;
+  let searches = 0;
   Array.prototype.indexOf = function <T>(this: T[], searchElement: T, fromIndex?: number): number {
-    arrayScans++;
+    searches++;
     return originalIndexOf.call(this, searchElement, fromIndex);
   };
 
   try {
-    const state = parseClipboardLog(operations.join('\n'));
+    const log = parseClipboardLog(source);
 
-    assert.equal(arrayScans, 0);
-    assert.equal(state.history.length, entryCount);
-    assert.equal(state.history[0]?.id, String(entryCount));
-    assert.equal(state.history.at(-1)?.id, '1');
-    assert.equal(state.wastedOps, entryCount);
+    assert.equal(searches, 0);
+    assert.equal(log.entries.length, entries.length);
+    assert.equal(log.operations, 2 * entries.length);
   } finally {
     Array.prototype.indexOf = originalIndexOf;
   }
 });
-
-function parseClipboardLogReference(source: string) {
-  const pinned: ClipboardEntrySnapshot[] = [];
-  const history: ClipboardEntrySnapshot[] = [];
-  const byId = new Map<string, ClipboardEntrySnapshot>();
-  let nextId = 1;
-  let wastedOps = 0;
-
-  for (const line of source.split('\n')) {
-    if (!line) continue;
-
-    let op: ReferenceOp;
-    try {
-      op = JSON.parse(line) as ReferenceOp;
-    } catch {
-      break;
-    }
-
-    if (op.op === 'add') {
-      const entry: ClipboardEntrySnapshot = {
-        id: op.id,
-        kind: op.kind || 'text',
-        text: op.text,
-        pinned: false,
-        timestamp: op.timestamp,
-        contentKey: op.contentKey || op.text,
-      };
-      if (op.mimeType) entry.mimeType = op.mimeType;
-      if (op.filePath) entry.filePath = op.filePath;
-      byId.set(entry.id, entry);
-      history.unshift(entry);
-      nextId = Math.max(nextId, Number.parseInt(entry.id, 10) + 1 || nextId);
-      continue;
-    }
-
-    const entry = byId.get(op.id);
-    if (!entry) continue;
-
-    if (op.op === 'delete') {
-      removeClipboardEntry(pinned, entry);
-      removeClipboardEntry(history, entry);
-      byId.delete(op.id);
-      wastedOps += 2;
-    } else if (op.op === 'move') {
-      const list = entry.pinned ? pinned : history;
-      moveReferenceEntryToFront(list, entry);
-      wastedOps += 1;
-    } else if (op.op === 'pin') {
-      removeClipboardEntry(history, entry);
-      entry.pinned = true;
-      moveReferenceEntryToFront(pinned, entry);
-    } else if (op.op === 'unpin') {
-      removeClipboardEntry(pinned, entry);
-      entry.pinned = false;
-      moveReferenceEntryToFront(history, entry);
-      wastedOps += 2;
-    }
-  }
-
-  return { pinned, history, nextId, wastedOps };
-}
-
-function moveReferenceEntryToFront(
-  list: ClipboardEntrySnapshot[],
-  entry: ClipboardEntrySnapshot,
-): void {
-  removeClipboardEntry(list, entry);
-  list.unshift(entry);
-}

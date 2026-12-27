@@ -50,6 +50,7 @@ async function resolveEndpoint(host: string, cancel: Gio.Cancellable) {
     (result) => resolver.lookup_by_name_with_flags_finish(result),
   );
   if (!addresses[0]) return null;
+
   for (const address of addresses) {
     if (
       address.get_family() !== Gio.SocketFamily.IPV4 ||
@@ -79,10 +80,12 @@ function isPreviewUrlText(text: string): boolean {
 function previewImage(page: GLib.Uri, candidates: readonly string[]): GLib.Uri | null {
   for (const text of candidates) {
     if (!isPreviewUrlText(text)) continue;
+
     try {
       const image = page.parse_relative(text, GLib.UriFlags.ENCODED);
       const imageHost = previewHost(image);
       if (!imageHost) continue;
+
       const imagePath = image.get_path() || '/';
       const imageQuery = image.get_query();
       if (
@@ -91,6 +94,7 @@ function previewImage(page: GLib.Uri, candidates: readonly string[]): GLib.Uri |
         imageQuery === page.get_query()
       )
         continue;
+
       return GLib.Uri.build(
         GLib.UriFlags.ENCODED,
         'https',
@@ -125,15 +129,17 @@ async function withDeadline<T>(
   }
 }
 
+/** Reads the answer of a public site, or nothing when it is not a plain success. */
 async function requestPreview<T>(
   uri: GLib.Uri,
-  endpoint: Gio.InetSocketAddress,
   accept: string,
   cancel: Gio.Cancellable,
   read: (input: Gio.InputStream, headers: Soup.MessageHeaders) => Promise<T>,
 ): Promise<T | null> {
   const host = previewHost(uri);
-  if (!host || cancel.is_cancelled()) return null;
+  const endpoint = host && (await resolveEndpoint(host, cancel));
+  if (!endpoint || cancel.is_cancelled()) return null;
+
   // Pin the validated endpoint; a second DNS lookup must not change the destination.
   const session = new Soup.Session({
     remote_connectable: endpoint,
@@ -161,6 +167,7 @@ async function requestPreview<T>(
 
     const encoding = msg.response_headers.get_one('Content-Encoding');
     if (msg.status_code !== 200 || (encoding && encoding.toLowerCase() !== 'identity')) return null;
+
     return await read(input, msg.response_headers);
   } finally {
     session.abort();
@@ -174,62 +181,58 @@ async function requestPreview<T>(
   }
 }
 
+function fetchMetadata(page: GLib.Uri, cancel: Gio.Cancellable) {
+  return requestPreview(page, 'text/html', cancel, async (input, headers) => {
+    if (!/^text\/html(?:\s*;|$)/i.test(headers.get_one('Content-Type') || '')) return null;
+
+    const html = await readPreviewBytes(input, MAX_HTML_BYTES, cancel);
+    return parsePreviewMetadata(new TextDecoder().decode(html));
+  });
+}
+
+async function fetchThumbnail(
+  image: GLib.Uri,
+  cancel: Gio.Cancellable,
+): Promise<GLib.Bytes | null> {
+  const accept = 'image/png,image/jpeg,image/webp';
+  const downloaded = await requestPreview(image, accept, cancel, async (input, headers) => {
+    const type = previewImageType(headers.get_one('Content-Type') || '');
+    if (!type || headers.get_content_length() > PREVIEW_IMAGE_MAX_BYTES) return null;
+
+    // One more byte tells whether there is too much data.
+    const bytes = await readPreviewBytes(input, PREVIEW_IMAGE_MAX_BYTES + 1, cancel);
+    return { type, bytes };
+  });
+  return downloaded && decodePreviewThumbnail(downloaded.bytes, downloaded.type, cancel);
+}
+
 export async function fetchPreview(
   text: string,
   cancel: Gio.Cancellable,
 ): Promise<LinkPreview | null> {
   if (!isPreviewUrlText(text)) return null;
-  const page = GLib.Uri.parse(text, GLib.UriFlags.ENCODED);
-  const host = previewHost(page);
-  if (!host) return null;
-  const fetched = await withDeadline(cancel, PAGE_TIMEOUT_MS, async (stageCancel) => {
-    const endpoint = await resolveEndpoint(host, stageCancel);
-    if (!endpoint) return null;
-    const metadata = await requestPreview(
-      page,
-      endpoint,
-      'text/html',
-      stageCancel,
-      async (input, headers) => {
-        if (!/^text\/html(?:\s*;|$)/i.test(headers.get_one('Content-Type') || '')) return null;
-        const html = await readPreviewBytes(input, MAX_HTML_BYTES, stageCancel);
-        return parsePreviewMetadata(new TextDecoder().decode(html));
-      },
-    );
-    return metadata;
-  });
-  if (!fetched || cancel.is_cancelled()) return null;
 
-  const metadata = fetched;
-  const preview: LinkPreview = { title: metadata.title, description: metadata.description };
-  const image = previewImage(page, metadata.imageCandidates);
+  const page = GLib.Uri.parse(text, GLib.UriFlags.ENCODED);
+  const metadata = await withDeadline(cancel, PAGE_TIMEOUT_MS, (stageCancel) =>
+    fetchMetadata(page, stageCancel),
+  );
+  if (!metadata || cancel.is_cancelled()) return null;
+
+  const { title, description, imageCandidates } = metadata;
+  const preview: LinkPreview = { title, description };
+  const image = previewImage(page, imageCandidates);
   if (image && hasImageSandboxExecutables()) {
     try {
-      const thumbnail = await withDeadline(cancel, IMAGE_TIMEOUT_MS, async (stageCancel) => {
-        const imageHost = previewHost(image);
-        if (!imageHost) return null;
-        const imageEndpoint = await resolveEndpoint(imageHost, stageCancel);
-        if (!imageEndpoint) return null;
-        const downloaded = await requestPreview(
-          image,
-          imageEndpoint,
-          'image/png,image/jpeg,image/webp',
-          stageCancel,
-          async (input, headers) => {
-            const type = previewImageType(headers.get_one('Content-Type') || '');
-            if (!type || headers.get_content_length() > PREVIEW_IMAGE_MAX_BYTES) return null;
-            const bytes = await readPreviewBytes(input, PREVIEW_IMAGE_MAX_BYTES + 1, stageCancel);
-            return bytes.length <= PREVIEW_IMAGE_MAX_BYTES ? { type, bytes } : null;
-          },
-        );
-        if (!downloaded) return null;
-        return decodePreviewThumbnail(downloaded.bytes, downloaded.type, stageCancel);
-      });
+      const thumbnail = await withDeadline(cancel, IMAGE_TIMEOUT_MS, (stageCancel) =>
+        fetchThumbnail(image, stageCancel),
+      );
       if (thumbnail) preview.thumbnail = thumbnail;
     } catch {
       // Sandboxing, unsupported formats, and image I/O failures leave the text preview usable.
     }
   }
+
   if (cancel.is_cancelled()) return null;
-  return preview.title || preview.description || preview.thumbnail ? preview : null;
+
+  return title || description || preview.thumbnail ? preview : null;
 }

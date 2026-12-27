@@ -161,13 +161,13 @@ function benchmarkClipboard(size: number, fragmented: boolean): void {
   const baselineState = parseClipboardLogBaseline(source);
   const optimizedState = parseClipboardLog(source);
   assert.deepEqual(
-    optimizedState.history.map((entry) => entry.id),
+    optimizedState.entries.map((entry) => entry.id).reverse(),
     baselineState.history.map((entry) => entry.id),
   );
 
   const { baseline, optimized } = measureComparison(
     () => parseClipboardLogBaseline(source).history.length,
-    () => parseClipboardLog(source).history.length,
+    () => parseClipboardLog(source).entries.length,
   );
   const gain = gainPercent(baseline.medianMs, optimized.medianMs);
 

@@ -8,11 +8,11 @@ import {
 } from '../../../src/clipboard/linkPreviewImageFormat.ts';
 import { parsePreviewMetadata } from '../../../src/clipboard/linkPreviewMetadata.ts';
 
-test('cross-origin image requests retain the endpoint validation and redirect guards', () => {
+test('every request validates the address of its own host and refuses redirects', () => {
   const source = readFileSync('src/clipboard/linkPreview.ts', 'utf8');
-  assert.doesNotMatch(source, /sameOriginImage/);
-  assert.match(source, /resolveEndpoint\(imageHost, stageCancel\)/);
-  assert.match(source, /requestPreview\(\s*image,\s*imageEndpoint,/);
+  assert.equal(source.match(/new Soup\.Session\(/g)?.length, 1);
+  assert.match(source, /const host = previewHost\(uri\);/);
+  assert.match(source, /await resolveEndpoint\(host, cancel\)/);
   assert.match(source, /RESERVED_NETWORKS\.some\(\(network\) => network\.matches\(address\)\)/);
   assert.match(source, /Soup\.MessageFlags\.NO_REDIRECT/);
   assert.match(source, /remote_connectable: endpoint/);
