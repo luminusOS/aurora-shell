@@ -1,312 +1,137 @@
-import St from 'gi://St';
 import Clutter from 'gi://Clutter';
-import GLib from 'gi://GLib';
-import Meta from 'gi://Meta';
-import Shell from 'gi://Shell';
-
 import GObject from 'gi://GObject';
-import * as Layout from 'resource:///org/gnome/shell/ui/layout.js';
+import St from 'gi://St';
+import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { LifecycleScope, type ManagedSource } from '~/core/lifecycleScope.ts';
-import { logger } from '~/core/logger.ts';
-import { createManagedSource } from '~/core/mainLoop.ts';
-import { EdgeGestureGuard } from '~/dock/edgeGestureGuard.ts';
-import type { DashBounds } from '~/shared/ui/dash.ts';
-import type { DockPosition } from '~/dock/dockConfiguration.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { createManagedTimeout } from '~/core/mainLoop.ts';
+import type { DockPosition } from '~/dock/dockOptions.ts';
+import type { Rectangle } from '~/shared/geometry.ts';
 
-const LOG_PREFIX = 'DockHotArea';
-const HOT_AREA_PRESSURE_THRESHOLD = 150;
-const HOT_AREA_TRIGGER_TIMEOUT = 550;
-const HOT_AREA_DEBOUNCE_TIMEOUT = 250;
-const POINTER_BUTTON_MASK =
+const DWELL_DELAY = 250;
+const DRAG_DWELL_DELAY = 800;
+const THICKNESS = 1;
+const BUTTONS_MASK =
   Clutter.ModifierType.BUTTON1_MASK |
   Clutter.ModifierType.BUTTON2_MASK |
   Clutter.ModifierType.BUTTON3_MASK |
   Clutter.ModifierType.BUTTON4_MASK |
   Clutter.ModifierType.BUTTON5_MASK;
 
-export const DockHotArea = GObject.registerClass(
-  {
-    Signals: { triggered: {} },
-  },
-  class DockHotArea extends St.Widget {
-    declare emit: GObject.SignalMethods<
-      this,
-      St.Widget['$signals'] & { triggered: () => void }
-    >['emit'];
+/**
+ * Strip along a screen edge that asks for the dock when the pointer rests on it, or when something
+ * that the dock takes is held there.
+ *
+ * Only arriving at the edge starts the wait of the pointer. Whatever interrupts it, such as
+ * scrolling or dropping a window, therefore holds until it leaves the edge and comes back.
+ */
+export class DockHotArea extends St.Widget {
+  static {
+    GObject.registerClass({ Signals: { triggered: {} } }, this);
+  }
 
-    declare private _pressureBarrier: Layout.PressureBarrier;
-    private _edgeBarrier: Meta.Barrier | null = null;
-    private _monitor!: DashBounds;
-    private _position!: DockPosition;
-    private _active = true;
-    private _edgeArmed = true;
-    private _grabSuppressed = false;
-    declare private _lifecycle: LifecycleScope;
-    declare private _pointerDwellTimeout: ManagedSource;
-    private _gestureGuard = new EdgeGestureGuard();
+  declare emit: GObject.SignalMethods<
+    this,
+    St.Widget['$signals'] & { triggered: () => void }
+  >['emit'];
 
-    override _init(monitor: DashBounds, position: DockPosition = 'bottom') {
-      super._init({ reactive: true, visible: true, name: 'aurora-dock-hot-area' });
-      this._lifecycle = new LifecycleScope();
-      this._pointerDwellTimeout = createManagedSource(this._lifecycle);
-      this._monitor = monitor;
-      this._position = position;
+  private readonly _dwell;
+  private readonly _dragDwell;
+  /** Unset while a pointer that did not arrive by itself remains on the edge. */
+  private _armed = true;
 
-      this._pressureBarrier = new Layout.PressureBarrier(
-        HOT_AREA_PRESSURE_THRESHOLD,
-        HOT_AREA_TRIGGER_TIMEOUT,
-        Shell.ActionMode.ALL,
-      );
+  constructor(
+    scope: LifecycleScope,
+    private readonly _position: DockPosition,
+    private readonly _acceptsDrag: (source: unknown) => boolean,
+  ) {
+    super({ name: 'aurora-dock-hot-area', reactive: true });
 
-      this._pressureBarrier.connectObject(
-        'trigger',
-        () => {
-          if (this._canTrigger()) {
-            logger.debug(`pressure trigger geometry=${this._formatGeometry()}`, {
-              prefix: LOG_PREFIX,
-            });
-            this.emit('triggered');
-          }
-        },
-        this,
-      );
+    this._dwell = createManagedTimeout(scope);
+    this._dragDwell = createManagedTimeout(scope);
 
-      const motionController = new Clutter.MotionController();
-      motionController.connect('enter', () => {
-        if (this._canTrigger()) {
-          this._clearDebounceTimer();
+    const motionController = new Clutter.MotionController();
+    motionController.connect('enter', () => this._onEnter());
+    motionController.connect('leave', () => {
+      this._dwell.clear();
+      this._armed = true;
+    });
+    this.add_action(motionController);
 
-          this._pointerDwellTimeout.replace(() =>
-            GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOT_AREA_DEBOUNCE_TIMEOUT, () => {
-              logger.debug(`pointer dwell trigger geometry=${this._formatGeometry()}`, {
-                prefix: LOG_PREFIX,
-              });
-              this.emit('triggered');
-              this._pointerDwellTimeout.complete();
-              return GLib.SOURCE_REMOVE;
-            }),
-          );
-        }
-      });
+    const scrollController = new Clutter.ScrollController({
+      flags:
+        Clutter.ScrollControllerFlags.SCROLL_HORIZONTAL |
+        Clutter.ScrollControllerFlags.SCROLL_VERTICAL,
+    });
+    scrollController.connect('scroll', () => this._dwell.clear());
+    this.add_action(scrollController);
 
-      motionController.connect('leave', () => {
-        this._clearDebounceTimer();
-        this._gestureGuard.resetAfterPointerLeave();
-        if (this._active && !this._grabSuppressed && !this._edgeArmed) {
-          this._edgeArmed = true;
-          logger.debug(`rearmed after pointer leave geometry=${this._formatGeometry()}`, {
-            prefix: LOG_PREFIX,
-          });
-        }
-      });
-      this.add_action(motionController);
+    const dragMonitor: DND.DragMonitor = {
+      dragMotion: ({ source, x, y }) => {
+        this._onDragMotion(source, x, y);
+        return DND.DragMotionResult.CONTINUE;
+      },
+    };
+    DND.addDragMonitor(dragMonitor);
+    scope.onDispose(() => DND.removeDragMonitor(dragMonitor));
 
-      const scrollController = new Clutter.ScrollController({
-        flags:
-          Clutter.ScrollControllerFlags.SCROLL_HORIZONTAL |
-          Clutter.ScrollControllerFlags.SCROLL_VERTICAL,
-      });
-      scrollController.connect('scroll', () => this._suppressActivePointerGesture('scroll'));
-      this.add_action(scrollController);
+    // What was dropped or no longer covers the edge leaves the pointer there.
+    const requireArrival = (): void => this._requireArrival();
+    global.display.connectObject('grab-op-end', requireArrival, this);
+    global.display.connectObject('in-fullscreen-changed', requireArrival, this);
+    Main.overview.connectObject('item-drag-end', requireArrival, this);
+    Main.xdndHandler.connectObject('drag-end', requireArrival, this);
+  }
 
-      global.display.connectObject(
-        'grab-op-begin',
-        (_d: any, _w: any, op: Meta.GrabOp) => {
-          if (op === Meta.GrabOp.MOVING) {
-            this._grabSuppressed = true;
-            this._edgeArmed = false;
-            this._clearDebounceTimer();
-          }
-        },
-        'grab-op-end',
-        (_d: any, _w: any, op: Meta.GrabOp) => {
-          if (op === Meta.GrabOp.MOVING) {
-            this._grabSuppressed = false;
-            if (this._active) this._edgeArmed = !this._isPointerInsideHotArea();
-          }
-        },
-        this,
-      );
+  /** Moves the strip to its edge of an area, maybe to where the pointer already is. */
+  setArea({ x, y, width, height }: Rectangle): void {
+    switch (this._position) {
+      case 'bottom':
+        this.set_position(x, y + height - THICKNESS);
+        this.set_size(width, THICKNESS);
+        break;
+      case 'left':
+        this.set_position(x, y);
+        this.set_size(THICKNESS, height);
+        break;
+      case 'right':
+        this.set_position(x + width - THICKNESS, y);
+        this.set_size(THICKNESS, height);
+        break;
     }
+    this._requireArrival();
+  }
 
-    setGeometry(monitor: DashBounds): void {
-      this._monitor = monitor;
-      if (this._active) this._rebuildBarrier();
-    }
+  setEnabled(enabled: boolean): void {
+    if (enabled === this.reactive) return;
 
-    setEnabled(enabled: boolean): void {
-      if (enabled === this._active && enabled === this.reactive) return;
-      this._active = enabled;
-      this.set_reactive(enabled);
-      if (enabled) {
-        this._gestureGuard.resetAfterPointerLeave();
-        this._edgeArmed = !this._isPointerInsideHotArea() && !this._grabSuppressed;
-        logger.debug(`enabled=true armed=${this._edgeArmed} geometry=${this._formatGeometry()}`, {
-          prefix: LOG_PREFIX,
-        });
-        this._rebuildBarrier();
-      } else {
-        this._edgeArmed = false;
-        logger.debug(`enabled=false geometry=${this._formatGeometry()}`, {
-          prefix: LOG_PREFIX,
-        });
-        this._clearDebounceTimer();
-        this._destroyBarrier();
-      }
-    }
+    this.reactive = enabled;
+    this._requireArrival();
+  }
 
-    beginCooldown(durationMs: number, reason: string): void {
-      this._gestureGuard.beginCooldown(this._nowMs(), durationMs);
-      this._clearDebounceTimer();
-      logger.debug(`cooldown=${durationMs}ms reason=${reason} geometry=${this._formatGeometry()}`, {
-        prefix: LOG_PREFIX,
-      });
-    }
+  private _onEnter(): void {
+    const [, , modifiers] = global.get_pointer();
+    if (!this._armed || modifiers & BUTTONS_MASK) return;
 
-    canStartContextualDragReveal(x: number, y: number): boolean {
-      return (
-        this._active &&
-        !this._grabSuppressed &&
-        !this._gestureGuard.isCoolingDown(this._nowMs()) &&
-        this._containsPoint(x, y)
-      );
-    }
+    this._dwell.schedule(DWELL_DELAY, () => this.emit('triggered'));
+  }
 
-    override destroy(): void {
-      this._lifecycle.dispose();
-      global.display.disconnectObject(this);
-      this._pressureBarrier.disconnectObject(this);
+  private _requireArrival(): void {
+    const [x, y] = global.get_pointer();
+    this._dwell.clear();
+    this._dragDwell.clear();
+    this._armed = !this._contains(x, y);
+  }
 
-      this._destroyBarrier();
-      this._pressureBarrier.destroy();
+  private _onDragMotion(source: unknown, x: number, y: number): void {
+    const isHeld = this.reactive && this._contains(x, y) && this._acceptsDrag(source);
+    if (!isHeld) this._dragDwell.clear();
+    else if (!this._dragDwell.active)
+      this._dragDwell.schedule(DRAG_DWELL_DELAY, () => this.emit('triggered'));
+  }
 
-      super.destroy();
-    }
-
-    private _rebuildBarrier(): void {
-      this._destroyBarrier();
-
-      const left = this._monitor.x;
-      const right = left + this._monitor.width;
-      const top = this._monitor.y;
-      const bottom = this._monitor.y + this._monitor.height;
-
-      if (
-        this._monitor.width <= 0 ||
-        this._monitor.height <= 0 ||
-        ![left, right, top, bottom].every(Number.isFinite)
-      )
-        return;
-
-      const geometry =
-        this._position === 'left'
-          ? {
-              x1: left,
-              x2: left,
-              y1: top,
-              y2: bottom,
-              directions: Meta.BarrierDirection.NEGATIVE_X,
-            }
-          : this._position === 'right'
-            ? {
-                x1: right,
-                x2: right,
-                y1: top,
-                y2: bottom,
-                directions: Meta.BarrierDirection.POSITIVE_X,
-              }
-            : {
-                x1: left,
-                x2: right,
-                y1: bottom,
-                y2: bottom,
-                directions: Meta.BarrierDirection.POSITIVE_Y,
-              };
-      this._edgeBarrier = new Meta.Barrier({ backend: global.backend, ...geometry });
-      this._pressureBarrier.addBarrier(this._edgeBarrier);
-    }
-
-    private _destroyBarrier(): void {
-      if (!this._edgeBarrier) return;
-
-      this._pressureBarrier.removeBarrier(this._edgeBarrier);
-      this._edgeBarrier.destroy();
-      this._edgeBarrier = null;
-    }
-
-    private _clearDebounceTimer(): void {
-      this._pointerDwellTimeout.clear();
-    }
-
-    private _canTrigger(): boolean {
-      const [, , modifiers] = global.get_pointer();
-      if (this._gestureGuard.observeModifiers(Number(modifiers), POINTER_BUTTON_MASK)) {
-        this._suppressActivePointerGesture('pressed pointer button');
-        return false;
-      }
-      return (
-        this._active &&
-        this._edgeArmed &&
-        !this._grabSuppressed &&
-        !this._gestureGuard.isCoolingDown(this._nowMs())
-      );
-    }
-
-    private _suppressActivePointerGesture(reason: string): void {
-      const newlySuppressed = this._gestureGuard.suppressUntilLeave();
-      this._edgeArmed = false;
-      this._clearDebounceTimer();
-      if (newlySuppressed) {
-        logger.debug(`suppressed ${reason}; waiting for pointer leave`, {
-          prefix: LOG_PREFIX,
-        });
-      }
-    }
-
-    private _isPointerInsideHotArea(): boolean {
-      const [pointerX, pointerY] = global.get_pointer();
-      return this._containsPoint(pointerX, pointerY);
-    }
-
-    private _containsPoint(pointerX: number, pointerY: number): boolean {
-      if (this._position === 'left') {
-        const right = this._monitor.x + Math.max(1, this.width || 1);
-        return (
-          pointerX >= this._monitor.x &&
-          pointerX <= right &&
-          pointerY >= this._monitor.y &&
-          pointerY <= this._monitor.y + this._monitor.height
-        );
-      }
-      if (this._position === 'right') {
-        const right = this._monitor.x + this._monitor.width;
-        const left = right - Math.max(1, this.width || 1);
-        return (
-          pointerX >= left &&
-          pointerX <= right &&
-          pointerY >= this._monitor.y &&
-          pointerY <= this._monitor.y + this._monitor.height
-        );
-      }
-      const bottom = this._monitor.y + this._monitor.height;
-      const top = bottom - Math.max(1, this.height || 1);
-      return (
-        pointerX >= this._monitor.x &&
-        pointerX <= this._monitor.x + this._monitor.width &&
-        pointerY >= top &&
-        pointerY <= bottom
-      );
-    }
-
-    private _nowMs(): number {
-      return GLib.get_monotonic_time() / 1000;
-    }
-
-    private _formatGeometry(): string {
-      return `${this._monitor.x},${this._monitor.y} ${this._monitor.width}x${this._monitor.height}`;
-    }
-  },
-);
-
-export type DockHotArea = InstanceType<typeof DockHotArea>;
+  private _contains(x: number, y: number): boolean {
+    return x >= this.x && x <= this.x + this.width && y >= this.y && y <= this.y + this.height;
+  }
+}

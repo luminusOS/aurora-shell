@@ -115,7 +115,7 @@ export async function run() {
   await exerciseCalendarReminders(runAction, settings);
   Scripting.scriptEvent('calendarRemindersToolPassed');
 
-  await exerciseDock(settings, devTool);
+  await exerciseDock(runAction, describe);
   Scripting.scriptEvent('dockToolPassed');
 }
 

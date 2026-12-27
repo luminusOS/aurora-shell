@@ -1,8 +1,9 @@
-import type { DashBounds } from '~/shared/ui/dash.ts';
-import type { DockPosition } from '~/dock/dockConfiguration.ts';
+import type { DockPosition } from '~/dock/dockOptions.ts';
+import type { Rectangle } from '~/shared/geometry.ts';
 
+/** Returns whether no other monitor continues the desktop past an edge. */
 export function hasDefinedEdge(
-  monitors: DashBounds[],
+  monitors: Rectangle[],
   index: number,
   position: DockPosition,
 ): boolean {
@@ -16,18 +17,15 @@ export function hasDefinedEdge(
 
   return !monitors.some((other, i) => {
     if (i === index) return false;
+
     const overlapsX = other.x < right && other.x + other.width > left;
     const overlapsY = other.y < bottom && other.y + other.height > top;
 
     if (position === 'left') return overlapsY && other.x + other.width <= left;
     if (position === 'right') return overlapsY && other.x >= right;
+
     return overlapsX && other.y >= bottom;
   });
-}
-
-/** Returns whether the bottom edge is free for a dock. */
-export function hasDefinedBottom(monitors: DashBounds[], index: number): boolean {
-  return hasDefinedEdge(monitors, index, 'bottom');
 }
 
 /**
@@ -39,7 +37,7 @@ export function hasDefinedBottom(monitors: DashBounds[], index: number): boolean
  * placed on an internal edge between vertically stacked displays.
  */
 export function getDockMonitorIndexes(
-  monitors: DashBounds[],
+  monitors: Rectangle[],
   primaryIndex: number,
   showOnAllMonitors: boolean,
   position: DockPosition = 'bottom',

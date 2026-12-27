@@ -21,7 +21,7 @@ export async function run() {
   const dock = getAuroraModule('dock');
   Main.overview.hide();
   await Scripting.waitLeisure();
-  const background = dock.bindings[0].dash._background;
+  const background = dock.docks[0].dash._background;
   for (const widget of [Main.panel, background]) {
     const alpha = widget.get_theme_node().get_background_color().alpha;
     if (!(alpha > 0 && alpha < 255))

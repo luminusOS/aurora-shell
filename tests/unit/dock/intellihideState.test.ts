@@ -1,134 +1,42 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import {
-  getBlockingOverlapState,
-  hasOverlap,
-  isOnActiveWorkspace,
-  rectanglesOverlap,
-} from '~/dock/intellihideState.ts';
+import { isDockBlocked, type DockWindow } from '~/dock/intellihideState.ts';
 
-const rect = (x: number, y: number, width: number, height: number) => ({
-  x,
-  y,
-  width,
-  height,
+const dock = { x: 700, y: 1030, width: 600, height: 50 };
+
+const small: DockWindow = {
+  frame: { x: 100, y: 100, width: 500, height: 300 },
+  focused: false,
+  fullscreen: false,
+};
+const covering: DockWindow = {
+  frame: { x: 800, y: 1000, width: 500, height: 100 },
+  focused: false,
+  fullscreen: false,
+};
+const fullscreen: DockWindow = {
+  frame: { x: 0, y: 0, width: 1920, height: 1080 },
+  focused: false,
+  fullscreen: true,
+};
+
+test('isDockBlocked follows whether the only window covers the dock', () => {
+  assert.equal(isDockBlocked([covering], dock, false), true);
+  assert.equal(isDockBlocked([small], dock, false), false);
 });
 
-test('isOnActiveWorkspace accepts the active workspace on every monitor', () => {
-  const activeWorkspace = {};
-  assert.equal(isOnActiveWorkspace(activeWorkspace, activeWorkspace, false), true);
-  assert.equal(isOnActiveWorkspace({}, activeWorkspace, false), false);
+test('isDockBlocked follows the focused window, even below others', () => {
+  assert.equal(isDockBlocked([{ ...small, focused: true }, fullscreen], dock, true), false);
+  assert.equal(isDockBlocked([{ ...covering, focused: true }, small], dock, false), true);
 });
 
-test('isOnActiveWorkspace accepts sticky windows', () => {
-  assert.equal(isOnActiveWorkspace({}, {}, true), true);
+test('isDockBlocked follows the topmost window when the focus is on another monitor', () => {
+  assert.equal(isDockBlocked([fullscreen, small], dock, true), false);
+  assert.equal(isDockBlocked([small, fullscreen], dock, true), true);
 });
 
-test('rectanglesOverlap detects a window intersecting the dock', () => {
-  assert.equal(rectanglesOverlap(rect(800, 1000, 500, 100), rect(700, 1030, 600, 50)), true);
-  assert.equal(rectanglesOverlap(rect(0, 0, 500, 500), rect(700, 1030, 600, 50)), false);
-});
-
-test('rectanglesOverlap does not block when a small window only touches the dock edge', () => {
-  assert.equal(rectanglesOverlap(rect(700, 530, 600, 500), rect(700, 1030, 600, 50)), false);
-});
-
-test('hasOverlap checks every relevant window rather than only the focused or last window', () => {
-  const dock = rect(700, 1030, 600, 50);
-  const windows = [rect(800, 1000, 500, 100), rect(0, 0, 500, 500)];
-
-  assert.equal(hasOverlap(windows, dock), true);
-});
-
-test('getBlockingOverlapState lets a focused small window reveal over a background fullscreen window', () => {
-  const dock = rect(700, 1030, 600, 50);
-  const focusedSmallWindow = rect(100, 100, 500, 300);
-  const backgroundFullscreenWindow = rect(0, 0, 1920, 1080);
-
-  const state = getBlockingOverlapState(
-    [
-      { rectangle: focusedSmallWindow, focused: true },
-      { rectangle: backgroundFullscreenWindow, fullscreen: true },
-    ],
-    dock,
-    true,
-  );
-
-  assert.equal(state.blocked, false);
-  assert.deepEqual(state.rectangles, [focusedSmallWindow]);
-});
-
-test('getBlockingOverlapState lets a topmost small window reveal when focus is on another monitor', () => {
-  const dock = rect(700, 1030, 600, 50);
-  const backgroundFullscreenWindow = rect(0, 0, 1920, 1080);
-  const topmostSmallWindow = rect(100, 100, 500, 300);
-
-  const state = getBlockingOverlapState(
-    [
-      { rectangle: backgroundFullscreenWindow, fullscreen: true },
-      { rectangle: topmostSmallWindow, topmost: true },
-    ],
-    dock,
-    true,
-  );
-
-  assert.equal(state.blocked, false);
-  assert.deepEqual(state.rectangles, [topmostSmallWindow]);
-});
-
-test('getBlockingOverlapState reveals for a focused small window over a fullscreen one', () => {
-  const dock = rect(700, 1030, 600, 50);
-  const backgroundFullscreenWindow = rect(0, 0, 1920, 1080);
-  const focusedSmallWindow = rect(100, 100, 500, 300);
-
-  const state = getBlockingOverlapState(
-    [
-      { rectangle: backgroundFullscreenWindow, fullscreen: true },
-      { rectangle: focusedSmallWindow, focused: true, topmost: true },
-    ],
-    dock,
-    true,
-  );
-
-  assert.equal(state.blocked, false);
-  assert.deepEqual(state.rectangles, [focusedSmallWindow]);
-});
-
-test('getBlockingOverlapState blocks when the focused window overlaps the dock', () => {
-  const dock = rect(700, 1030, 600, 50);
-  const focusedOverlappingWindow = rect(800, 1000, 500, 100);
-
-  const state = getBlockingOverlapState(
-    [{ rectangle: focusedOverlappingWindow, focused: true }],
-    dock,
-    false,
-  );
-
-  assert.equal(state.blocked, true);
-  assert.deepEqual(state.rectangles, [focusedOverlappingWindow]);
-});
-
-test('getBlockingOverlapState keeps monitor fullscreen blocking when there are no candidates', () => {
-  const state = getBlockingOverlapState([], null, true);
-
-  assert.equal(state.blocked, true);
-});
-
-test('getBlockingOverlapState blocks when the topmost window is fullscreen', () => {
-  const state = getBlockingOverlapState(
-    [{ rectangle: rect(0, 0, 1920, 1080), fullscreen: true, topmost: true }],
-    null,
-    true,
-  );
-
-  assert.equal(state.blocked, true);
-});
-
-test('getBlockingOverlapState does not treat non-overlapping non-fullscreen windows as exclusive', () => {
-  const dock = rect(700, 1030, 600, 50);
-
-  const state = getBlockingOverlapState([{ rectangle: rect(100, 100, 500, 300) }], dock, false);
-
-  assert.equal(state.blocked, false);
+test('isDockBlocked falls back to the fullscreen state of a monitor without windows', () => {
+  assert.equal(isDockBlocked([], dock, true), true);
+  assert.equal(isDockBlocked([], dock, false), false);
 });
