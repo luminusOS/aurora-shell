@@ -20,7 +20,9 @@ const MAX_THICKNESS = RADII.length - 1;
 
 const PRESETS: Record<Exclude<MaterialStyle, 'custom'>, MaterialFrost> = {
   frosty: { thickness: 6, opacity: 0.5 },
-  glassy: { thickness: 5, opacity: 3 / 14 },
+  // COSMIC has 3/14 here, which leaves text with a contrast of 2.5:1 over a window of the opposite
+  // color. This is the most transparent glass that gives it 4.5:1.
+  glassy: { thickness: 5, opacity: 0.41 },
 };
 
 /** Follows COSMIC: thicker frost needs less tint, and the slider reaches further down than up. */
