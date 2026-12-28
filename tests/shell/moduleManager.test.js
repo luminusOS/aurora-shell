@@ -8,6 +8,7 @@ import {
   EXTENSION_UUID,
   expect,
   getAuroraSettings,
+  importAurora,
   runScenarios,
   waitForExtension,
   waitForFrame,
@@ -60,6 +61,29 @@ function leaveNothing() {
   });
 }
 
+/** Another version of the Shell could make a module fail at any point while it starts. */
+async function leaveNothingWhenTheyFail() {
+  const { prototype } = (await importAurora('core/lifecycleScope.js')).LifecycleScope;
+  const { connect } = prototype;
+  let countdown = 0;
+  prototype.connect = function (...args) {
+    if (--countdown === 0) throw new Error(`Planted at "${args[1]}"`);
+    return connect.apply(this, args);
+  };
+  try {
+    await forEachModule((key) => {
+      for (let number = 1; countdown <= 0; number++) {
+        countdown = number;
+        changeSettings({ [key]: true });
+        changeSettings({ [key]: false });
+      }
+      countdown = 0;
+    });
+  } finally {
+    prototype.connect = connect;
+  }
+}
+
 async function toggleExtension(enabled) {
   const { extensionManager } = Main;
   if (enabled) extensionManager.enableExtension(EXTENSION_UUID);
@@ -89,5 +113,5 @@ export async function run() {
   for (const key of listModules()) changeSettings({ [key]: false });
   await waitForLayout();
   listLeftovers = trackLeftovers();
-  await runScenarios([leaveNothing, leaveNothingWithTheExtension]);
+  await runScenarios([leaveNothing, leaveNothingWhenTheyFail, leaveNothingWithTheExtension]);
 }

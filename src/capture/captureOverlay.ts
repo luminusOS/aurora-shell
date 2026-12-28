@@ -11,7 +11,7 @@ import {
   getCaptureTarget,
   type CaptureTarget,
 } from '~/capture/screenshotCapture.ts';
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
 import { overrideMethod } from '~/core/overrideMethod.ts';
 import type { SettingsManager } from '~/core/settings.ts';
@@ -31,26 +31,30 @@ export class CaptureOverlay {
   readonly ocr: CaptureOcrSession;
 
   private readonly _canvas: AnnotationCanvas;
-  private readonly _scope = new LifecycleScope();
   private _textEntry: St.Entry | null = null;
 
   constructor(
+    private readonly _scope: LifecycleScope,
     private readonly _ui: ScreenshotUI,
     private readonly _settings: SettingsManager,
   ) {
     this.model.color = _settings.getString(COLOR_KEY);
     this.model.width = _settings.getInt(WIDTH_KEY);
 
+    this.toolbar = new CaptureToolbar(_ui, this.model, this);
+    _scope.onDispose(() => this.toolbar.destroy());
+    _ui._primaryMonitorBin.add_child(this.toolbar);
+
     this._canvas = new AnnotationCanvas(this.model, {
       requestText: (point) => this._editText(point),
       drawingChanged: (drawing) => this.fadeControls(drawing),
     });
+    // Cancels a drawing in progress, which brings the controls back.
+    _scope.onDispose(() => this._canvas.destroy());
     _ui.insert_child_below(this._canvas, _ui._primaryMonitorBin);
 
-    this.toolbar = new CaptureToolbar(_ui, this.model, this);
-    _ui._primaryMonitorBin.add_child(this.toolbar);
-
-    this.ocr = new CaptureOcrSession(_ui, this._canvas, this.toolbar, _settings);
+    this.ocr = new CaptureOcrSession(_scope, _ui, this._canvas, this.toolbar, _settings);
+    _scope.onDispose(() => this._discardText());
 
     this._followUi();
     this._addShortcuts();
@@ -105,15 +109,6 @@ export class CaptureOverlay {
     this.ocr.clear();
     this.selectTool('select');
     this.toolbar.resetPosition();
-  }
-
-  destroy(): void {
-    this._scope.dispose();
-    this._discardText();
-    this.ocr.destroy();
-    // Cancels a drawing in progress, which brings the controls back.
-    this._canvas.destroy();
-    this.toolbar.destroy();
   }
 
   private _followUi(): void {

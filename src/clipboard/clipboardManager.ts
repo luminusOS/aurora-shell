@@ -12,8 +12,8 @@ import { ClipboardStore } from '~/clipboard/clipboardStore.ts';
 import { LinkPreviews } from '~/clipboard/linkPreviews.ts';
 import { PasteTarget } from '~/clipboard/pasteTarget.ts';
 import type { ExtensionContext } from '~/core/context.ts';
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
-import { ManagedIdle, ManagedTimeout } from '~/core/mainLoop.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { createManagedIdle, createManagedTimeout } from '~/core/mainLoop.ts';
 import type { SettingsManager } from '~/core/settings.ts';
 import { gettext as _ } from '~/shared/i18n.ts';
 import { destroyPanelButton } from '~/shared/ui/panelButton.ts';
@@ -30,29 +30,37 @@ export class ClipboardManager implements ClipboardActions {
   panel: ClipboardPanel | null = null;
 
   private readonly _settings: SettingsManager;
-  private readonly _scope = new LifecycleScope();
-  private readonly _pasteDelay = new ManagedTimeout(this._scope);
-  private readonly _laterAction = new ManagedIdle(this._scope);
+  private readonly _pasteDelay;
+  private readonly _laterAction;
   private readonly _previews: LinkPreviews;
   private readonly _monitor: ClipboardMonitor;
   private _indicator: ClipboardIndicator | null = null;
   private _pasteTarget: PasteTarget | null = null;
 
-  constructor({ settings, uuid }: ExtensionContext, incognito = false) {
+  constructor(scope: LifecycleScope, { settings, uuid }: ExtensionContext, incognito: boolean) {
     this._settings = settings;
+    this._pasteDelay = createManagedTimeout(scope);
+    this._laterAction = createManagedIdle(scope);
 
     const root = settings.getBoolean(PERSIST_KEY)
       ? GLib.get_user_data_dir()
       : GLib.get_user_runtime_dir();
     this.store = new ClipboardStore(GLib.build_filenamev([root, 'aurora-shell', uuid]));
+    scope.onDispose(() => this.store.destroy());
     this.store.connectObject('save-failed', () => this._warnAboutStorage(), this);
-    this._scope.onDispose(() => this.store.disconnectObject(this));
+    scope.onDispose(() => this.store.disconnectObject(this));
 
-    this._previews = new LinkPreviews(this.store, settings);
     this._monitor = new ClipboardMonitor(this.store, this.store.load());
+    scope.onDispose(() => this._monitor.destroy());
     this._monitor.setPaused(incognito);
+    this._previews = new LinkPreviews(this.store, settings);
+    scope.onDispose(() => this._previews.destroy());
 
-    this._scope.connect(settings, `changed::${INDICATOR_KEY}`, () => this._syncIndicator());
+    scope.onDispose(() => {
+      this.panel?.destroy();
+      if (this._indicator) destroyPanelButton(this._indicator);
+    });
+    scope.connect(settings, `changed::${INDICATOR_KEY}`, () => this._syncIndicator());
     this._syncIndicator();
 
     Main.wm.addKeybinding(
@@ -63,16 +71,7 @@ export class ClipboardManager implements ClipboardActions {
       Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
       () => this.togglePanel(),
     );
-    this._scope.onDispose(() => Main.wm.removeKeybinding(SHORTCUT_KEY));
-  }
-
-  destroy(): void {
-    this._scope.dispose();
-    this.panel?.destroy();
-    if (this._indicator) destroyPanelButton(this._indicator);
-    this._previews.destroy();
-    this._monitor.destroy();
-    this.store.destroy();
+    scope.onDispose(() => Main.wm.removeKeybinding(SHORTCUT_KEY));
   }
 
   openPanel(anchor?: Clutter.Actor): void {

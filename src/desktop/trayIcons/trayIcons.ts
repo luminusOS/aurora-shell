@@ -7,15 +7,13 @@ import { SniWatcher } from '~/desktop/trayIcons/sniWatcher.ts';
 import { TrayContainer } from '~/desktop/trayIcons/trayContainer.ts';
 import { Module } from '~/module.ts';
 import { attachToQuickSettings } from '~/shared/quickSettings.ts';
-import { destroyPanelButton } from '~/shared/ui/panelButton.ts';
 
 const HIDE_IN_QUICK_SETTINGS_KEY = 'tray-icons-hide-bg-quick-settings';
 
 export class TrayIcons extends Module {
   override enable(): void {
     const { settings } = this.context;
-    const tray = new TrayContainer(settings);
-    this.scope.onDispose(() => destroyPanelButton(tray));
+    const tray = new TrayContainer(this.scope, settings);
     Main.panel.addToStatusArea('aurora-tray-icons', tray, 0, 'right');
 
     const watcher = new SniWatcher(this.scope, tray, () => backgroundApps.sync());

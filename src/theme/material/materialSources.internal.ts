@@ -6,6 +6,7 @@ import type St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { MonitorGroup } from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
 
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import type { MaterialCaptureRequest } from '~/theme/material/materialCaptureRequest.internal.ts';
 
 /** What moves or fades the pictures of the windows that the overview shows on every monitor. */
@@ -23,10 +24,18 @@ export class MaterialSources {
   private _region: Mtk.Rectangle | null = null;
 
   constructor(
+    scope: LifecycleScope,
     private readonly _request: MaterialCaptureRequest,
     glass: Clutter.Actor,
     target: Clutter.Actor,
   ) {
+    scope.onDispose(() => {
+      global.display.disconnectObject(this);
+      for (const mover of this._overviewMovers) mover.disconnectObject(this);
+      for (const group of this._groups) group.disconnectObject(this);
+      for (const source of this._sources.keys()) this._disconnect(source);
+    });
+
     this._watchGroup(global.window_group);
     this._watchGroup(Main.layoutManager.overviewGroup);
 
@@ -48,13 +57,6 @@ export class MaterialSources {
     global.display.connectObject('restacked', () => _request.invalidate(), this);
     for (const mover of this._overviewMovers)
       mover.connectObject('notify', () => _request.invalidate(), this);
-  }
-
-  destroy(): void {
-    global.display.disconnectObject(this);
-    for (const mover of this._overviewMovers) mover.disconnectObject(this);
-    for (const group of this._groups) group.disconnectObject(this);
-    for (const source of this._sources.keys()) this._disconnect(source);
   }
 
   setRegion(region: Mtk.Rectangle): void {

@@ -1,6 +1,7 @@
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { createManagedLater } from '~/core/managedLater.ts';
 import { followSettings } from '~/core/settings.ts';
 import { readDockOptions, type DockOptions } from '~/dock/dockOptions.ts';
@@ -62,9 +63,6 @@ export class Dock extends Module {
       const options = readDockOptions(settings);
       for (const dock of this._docks.values()) dock.applyOptions(options);
     });
-    this.scope.onDispose(() => {
-      for (const dock of this._docks.values()) dock.destroy();
-    });
     this._syncMonitors();
   }
 
@@ -117,7 +115,9 @@ export class Dock extends Module {
   }
 
   private _addDock(monitorIndex: number, options: DockOptions): void {
-    const dock = new MonitorDock(monitorIndex, options);
+    const scope = new LifecycleScope();
+    this.scope.onDispose(() => scope.dispose());
+    const dock = new MonitorDock(scope, monitorIndex, options);
     const { container, dash } = dock;
     this._docks.set(monitorIndex, dock);
     container.connect('destroy', () => this._docks.delete(monitorIndex));

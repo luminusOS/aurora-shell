@@ -19,6 +19,9 @@ export class LinkPreviews {
     private readonly _store: ClipboardStore,
     private readonly _settings: SettingsManager,
   ) {
+    this._scope.connect(_settings, `changed::${ENABLED_KEY}`, () => {
+      if (!_settings.getBoolean(ENABLED_KEY)) this.cancelAll();
+    });
     _store.connectObject(
       'copied',
       (_source: ClipboardStore, entry: ClipboardEntry) => void this._load(entry),
@@ -27,9 +30,6 @@ export class LinkPreviews {
       this,
     );
     this._scope.onDispose(() => _store.disconnectObject(this));
-    this._scope.connect(_settings, `changed::${ENABLED_KEY}`, () => {
-      if (!_settings.getBoolean(ENABLED_KEY)) this.cancelAll();
-    });
   }
 
   cancelAll(): void {

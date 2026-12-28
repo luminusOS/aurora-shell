@@ -126,14 +126,8 @@ export class MaterialBackdrop extends Clutter.Actor {
     // Mutter does not paint what an opaque window covers in the group of the windows, so a copy
     // would show the menu that the dock went below.
     if (this._look?.radius && !(this.get_parent() instanceof Meta.WindowGroup)) {
-      const request = new MaterialCaptureRequest();
-      const sources = new MaterialSources(request, this, this._target);
-      this._request = request;
-      this._sources = sources;
-      mapping.onDispose(() => {
-        sources.destroy();
-        request.destroy();
-      });
+      this._request = new MaterialCaptureRequest(mapping);
+      this._sources = new MaterialSources(mapping, this._request, this, this._target);
     }
     // The frame may have begun already, as when the top bar comes back after a fullscreen window.
     if (!this.is_in_clone_paint()) this._follow();

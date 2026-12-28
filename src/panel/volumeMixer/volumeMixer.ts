@@ -28,6 +28,7 @@ export class VolumeMixer extends Module {
     const { menu, _deviceSection: devices } = slider;
     const panel = new VolumeMixerPanel();
     const applications = new PopupMenu.PopupMenuSection();
+    this.scope.onDispose(() => applications.destroy());
     applications.box.add_child(panel);
     applications.box.hide();
     menu.addMenuItem(applications, 0);
@@ -39,6 +40,7 @@ export class VolumeMixer extends Module {
       can_focus: true,
       y_expand: true,
     });
+    this.scope.onDispose(() => button.destroy());
     slider.child.add_child(button);
 
     const { icon_name: iconName } = menu._headerIcon;
@@ -55,11 +57,7 @@ export class VolumeMixer extends Module {
       menu.open();
     });
     this.scope.connect(menu, 'menu-closed', showDevices);
-    this.scope.onDispose(() => {
-      showDevices();
-      applications.destroy();
-      button.destroy();
-    });
+    this.scope.onDispose(showDevices);
 
     const { settings } = this.context;
     const syncButton = () => {

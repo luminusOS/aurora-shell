@@ -4,6 +4,8 @@ import Mtk from 'gi://Mtk';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
+
 /**
  * Decides when a region of the screen may be copied from the framebuffer.
  *
@@ -28,7 +30,8 @@ export class MaterialCaptureRequest {
   /** How much of the region the current frame repaints. */
   private _repainted = Mtk.RegionOverlap.OUT;
 
-  constructor() {
+  constructor(scope: LifecycleScope) {
+    scope.onDispose(() => global.stage.disconnectObject(this));
     global.stage.connectObject(
       'before-update',
       (_stage: Clutter.Stage, view: Clutter.StageView) => {
@@ -55,10 +58,6 @@ export class MaterialCaptureRequest {
       },
       this,
     );
-  }
-
-  destroy(): void {
-    global.stage.disconnectObject(this);
   }
 
   /** Follows the glass, in stage coordinates. The region has to be inside the view. */

@@ -52,6 +52,7 @@ export class AuroraDash extends Dash {
 
   constructor(scope: LifecycleScope, monitorIndex: number, options: DockOptions) {
     super();
+    scope.onDispose(() => this.destroy());
 
     const { position } = options;
     const vertical = isVerticalDock(position);
