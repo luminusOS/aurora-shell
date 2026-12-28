@@ -193,7 +193,8 @@ export class CaptureOcrSession {
 
   private async _findLanguages(): Promise<void> {
     try {
-      this.languages = await listOcrLanguages(this._probe);
+      const languages = await listOcrLanguages(this._probe);
+      if (!this._probe.is_cancelled()) this.languages = languages;
     } catch (error) {
       if (!this._probe.is_cancelled())
         logger.warn(`[CaptureTools] Tesseract probe failed: ${String(error)}`);

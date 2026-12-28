@@ -192,6 +192,8 @@ function isWatcherRunning() {
 async function nothingIsLeftWithoutTheModule(input) {
   const { icon } = await addApplication({ menu: [{ id: 1, label: 'Entry' }] });
   await openMenu(input, icon);
+  const { icon: iconWithoutMenu } = await addApplication();
+  iconWithoutMenu.emit('popup-menu');
   await setTrayEnabled(false);
   expect(!getTray(), 'The tray is still in the panel');
   expect(!isWatcherRunning(), 'Applications still find a tray');
