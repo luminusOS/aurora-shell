@@ -91,7 +91,7 @@ Frosted Glass is off by default. Once it is on, the top bar and the dock have gl
 
 While mapped, a backdrop owns a `MaterialCaptureRequest` and a `MaterialSources`, whose signals it drops when it is unmapped. The next garbage collection, some seconds later, frees its copies of the screen. A copy is allowed only in a frame that repaints the whole region, which the request asks for and then grants once.
 
-`MaterialSources` watches what is behind the glass: windows, wallpapers, the overview, and the surfaces of the Shell that were open first, such as the previous menu. A window does not tell which of its parts changed, so the request compares its region with the area that the next frame repaints. It copies nothing if they are apart, and asks for one more frame if they overlap. Mutter also repaints there what it changed one or two frames before, so this can cause a copy too many but never miss one.
+`MaterialSources` watches what is behind the glass: windows, wallpapers, the overview, the surfaces of the Shell that were open first, such as the previous menu, and the notifications, which the Shell shows below an open menu. A window does not tell which of its parts changed, so the request compares its region with the area that the next frame repaints. It copies nothing if they are apart, and asks for one more frame if they overlap. Mutter also repaints there what it changed one or two frames before, so this can cause a copy too many but never miss one.
 
 The module watches the children of the Shell's `uiGroup` and of the bin of its banners to find the surfaces that come and go, and the children of each switcher while it is open. `disable()` drops these handlers.
 

@@ -163,7 +163,8 @@ export async function followUntil(evaluate, description, target, shape = target)
     const glass = findGlass(target);
     if (!shape.mapped) {
       expect(!glass?.mapped, `The glass stays alone while waiting for ${description}`);
-      expect(!glass?._capture, 'The hidden glass keeps its textures');
+      const isEmpty = !glass || (!glass._capture && !glass._pipelines.image.get_layer_texture(0));
+      expect(isEmpty, 'The hidden glass keeps its textures');
       return evaluate(null);
     }
     expect(glass?.mapped, `There is no glass while waiting for ${description}`);

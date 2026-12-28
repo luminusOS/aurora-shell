@@ -139,6 +139,7 @@ export class MaterialBackdrop extends Clutter.Actor {
     this._request = null;
     this._sources = null;
     this._capture = null;
+    this._pipelines.image.set_layer_null_texture(0);
     super.vfunc_unmap();
   }
 
