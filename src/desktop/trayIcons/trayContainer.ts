@@ -106,6 +106,16 @@ export class TrayContainer extends PanelMenu.Button {
     return Clutter.EVENT_PROPAGATE;
   }
 
+  /** The Shell would choose by position, which means nothing for an icon that is scrolled away. */
+  override vfunc_navigate_focus(from: Clutter.Actor | null, direction: St.DirectionType): boolean {
+    const { LEFT, RIGHT, TAB_BACKWARD, TAB_FORWARD } = St.DirectionType;
+    if (direction !== LEFT && direction !== RIGHT)
+      return super.vfunc_navigate_focus(from, direction);
+
+    const start = this.text_direction === Clutter.TextDirection.RTL ? RIGHT : LEFT;
+    return super.vfunc_navigate_focus(from, direction === start ? TAB_BACKWARD : TAB_FORWARD);
+  }
+
   private _addIcon(item: TrayItem): TrayIconItem {
     const icon = new TrayIconItem(item);
     this._syncImage(icon.image);

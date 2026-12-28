@@ -114,21 +114,29 @@ async function alertDoesNotCloseWhatTheUserOpened(input, settings) {
   expect(row.expansion === 1, 'The alert collapsed the tray');
 }
 
-async function keyboardReachesHiddenIcons(input) {
+async function keyboardReachesHiddenIcons(input, settings) {
+  settings.set_int('tray-icons-limit', 2);
   const applications = await addApplications(5);
-  const [{ client, icon: oldest }] = applications;
-  const { _chevron: chevron } = getTray();
+  const [{ client }] = applications;
+  const stops = [getTray()._chevron, ...applications.map(({ icon }) => icon)];
+  const walk = async (key, expected) => {
+    for (const index of expected) {
+      await input.press(key);
+      const reached = stops.indexOf(global.stage.get_key_focus());
+      expect(reached === index, `The focus is on the stop ${reached} instead of ${index}`);
+    }
+  };
+
   Main.panel.statusArea.quickSettings.grab_key_focus();
-  for (let step = 0; step < 5; step++) await input.press(Clutter.KEY_Left);
-  expect(oldest.has_key_focus(), `The focus is on ${global.stage.get_key_focus()}`);
+  await walk(Clutter.KEY_Left, [5, 4, 3, 2, 1]);
   await waitForTiming(300, 'animation of the row');
-  await expectShown(applications, [1, 4], 'With the focus on the oldest icon');
+  await expectShown(applications, [3, 4], 'With the focus on the oldest icon');
   await input.press(Clutter.KEY_Return);
   const [call] = await client.waitForCalls(1);
   expect(call.startsWith('Activate'), `Return calls ${call}`);
 
-  await input.press(Clutter.KEY_Left);
-  expect(chevron.has_key_focus(), `The focus is on ${global.stage.get_key_focus()}`);
+  await walk(Clutter.KEY_Right, [2, 3, 4, 5]);
+  await walk(Clutter.KEY_Left, [4, 3, 2, 1, 0]);
   await input.press(Clutter.KEY_space);
   await waitForExpansion(1);
   global.stage.set_key_focus(null);
