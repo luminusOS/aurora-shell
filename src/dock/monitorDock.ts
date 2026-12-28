@@ -1,8 +1,6 @@
-import Clutter from 'gi://Clutter';
 import type Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
-import { MonitorConstraint } from 'resource:///org/gnome/shell/ui/layout.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { LifecycleScope } from '~/core/lifecycleScope.ts';
@@ -168,6 +166,7 @@ export class MonitorDock {
     const place = calculateDashPlacement(this._getArea(), width, height, this.options.position);
     this.container.set_position(place.x, place.y);
     this.container.set_size(place.width, place.height);
+    this._updateStrut(place);
     this.intellihide?.setPlace(place);
     return place;
   }
@@ -175,13 +174,22 @@ export class MonitorDock {
   /**
    * Reserves the whole edge, as thick as the dock. Unlike the dock, it does not change with each
    * application, which would make the windows adapt every time.
+   *
+   * The Shell reads the strut before the layout, when constraints would not have placed it yet.
    */
+  private _updateStrut(dock: Rectangle): void {
+    if (!this._strut) return;
+
+    const monitor = Main.layoutManager.monitors[this.monitorIndex]!;
+    const isBottom = this.options.position === 'bottom';
+    const { x, width } = isBottom ? monitor : dock;
+    const { y, height } = isBottom ? dock : monitor;
+    this._strut.set_position(x, y);
+    this._strut.set_size(width, height);
+  }
+
   private _createStrut(): St.Widget {
-    const { X, Y, WIDTH, HEIGHT } = Clutter.BindCoordinate;
     const strut = new St.Widget({ name: `aurora-dock-strut-${this.monitorIndex}`, opacity: 0 });
-    strut.add_constraint(new MonitorConstraint({ index: this.monitorIndex }));
-    for (const coordinate of this.options.position === 'bottom' ? [Y, HEIGHT] : [X, WIDTH])
-      strut.add_constraint(new Clutter.BindConstraint({ source: this.container, coordinate }));
     // Drags look for their target among all actors, and it would hide the dock from them.
     Shell.util_set_hidden_from_pick(strut, true);
     Main.layoutManager.addChrome(strut, { affectsStruts: true });

@@ -18,6 +18,7 @@ import {
   expect,
   getAuroraSettings,
   waitForFrame,
+  waitForLayout,
   waitForTiming,
 } from '../support/testUtils.js';
 import { openWindow, showWorkspace } from '../support/windows.js';
@@ -114,6 +115,26 @@ async function reservesItsMonitor() {
   }
 }
 
+async function reservesTheMonitorsThatRemain() {
+  await createDock({ 'dock-show-on-all-monitors': true, 'dock-always-show': true });
+  const expectRoom = async (description) => {
+    await waitForLayout();
+    await waitForLayout();
+    for (const { container, monitorIndex } of getDocks()) {
+      const { y, height } = layoutManager.getWorkAreaForMonitor(monitorIndex);
+      expect(y + height === container.y, `Dock ${monitorIndex} has no room ${description}`);
+    }
+  };
+  await expectRoom('at first');
+  try {
+    await setMonitorScales([1, 1]);
+    await expectRoom('without the last monitor');
+  } finally {
+    await setMonitorScales([1, 1, 1]);
+  }
+  await expectRoom('with the last monitor again');
+}
+
 /** Wherever the focus is, a dock only gives way to the windows of its monitor. */
 async function looksAtItsOwnWindows() {
   await createDock({ 'dock-show-on-all-monitors': true, 'dock-intellihide': true });
@@ -181,6 +202,7 @@ export function run() {
     followsTheMonitors,
     sharesTheApplications,
     reservesItsMonitor,
+    reservesTheMonitorsThatRemain,
     looksAtItsOwnWindows,
     opensOnEveryMonitor,
     keepsOneModeAtATime,

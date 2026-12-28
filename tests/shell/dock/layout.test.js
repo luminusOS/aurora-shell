@@ -12,10 +12,12 @@ import {
   listApplications,
   runDockScenarios,
   waitForIcons,
+  waitUntilHidden,
   waitUntilShown,
 } from '../support/dock.js';
 import {
   changeSettings,
+  ensureOverviewHidden,
   expect,
   waitForFrame,
   waitForLayout,
@@ -112,28 +114,33 @@ async function slidesTowardsItsEdge({ dash, visibility }, position) {
   await waitForFrame(() => !dash.visible, 'the dock to hide');
 }
 
-async function reservesItsEdge({ container, dash }, position) {
-  const window = await openWindow({ maximized: true });
-  const expectFit = async (description) => {
-    const measure = () => {
-      const { x, y, width, height } = window.get_frame_rect();
-      return {
-        bottom: monitor.height - y - height,
-        left: x,
-        right: monitor.width - x - width,
-      }[position];
-    };
-    await waitForFrame(
-      () => measure() === getDepth(position, container),
-      `the window to end at the dock ${description}`,
-    ).catch((error) => {
-      throw new Error(`${error.message}: ${measure()}, ${getDepth(position, container)}`);
-    });
+/** Waits until a maximized window ends where the dock starts. */
+async function waitUntilItFits(window, { container }, position, description) {
+  const measure = () => {
+    const { x, y, width, height } = window.get_frame_rect();
+    return {
+      bottom: monitor.height - y - height,
+      left: x,
+      right: monitor.width - x - width,
+    }[position];
   };
-  await expectFit('at first');
-  expect(getDistance(position, dash._background) === 0, 'It floats over the space that it takes');
+  await waitForFrame(
+    () => measure() === getDepth(position, container),
+    `the window to end at the dock ${description}`,
+  ).catch((error) => {
+    throw new Error(`${error.message}: ${measure()}, ${getDepth(position, container)}`);
+  });
+}
+
+async function reservesItsEdge(dock, position) {
+  const window = await openWindow({ maximized: true });
+  await waitUntilItFits(window, dock, position, 'at first');
+  expect(
+    getDistance(position, dock.dash._background) === 0,
+    'It floats over the space that it takes',
+  );
   changeSettings({ 'dock-icon-size': 32 });
-  await expectFit('with small icons');
+  await waitUntilItFits(window, dock, position, 'with small icons');
 
   changeSettings({ 'dock-always-show': false });
   await waitForFrame(() => {
@@ -141,6 +148,24 @@ async function reservesItsEdge({ container, dash }, position) {
     return width === monitor.width && height === monitor.height - Main.panel.height;
   }, 'the window to cover the desktop');
   window.delete(global.get_current_time());
+}
+
+/** The Shell looks for reserved edges while the dock, which was away, has no layout yet. */
+async function reservesItsEdgeAgain(dock, position) {
+  const window = await openWindow({ maximized: true });
+  Main.overview.show();
+  await waitUntilHidden(dock, 'the overview');
+  await ensureOverviewHidden();
+  await waitUntilShown(dock, 'the end of the overview');
+  await waitUntilItFits(window, dock, position, 'after the overview');
+
+  window.make_fullscreen();
+  await waitUntilHidden(dock, 'a fullscreen window');
+  window.unmake_fullscreen();
+  await waitUntilShown(dock, 'the end of the fullscreen window');
+  window.unmaximize();
+  window.maximize();
+  await waitUntilItFits(window, dock, position, 'after it was fullscreen');
 }
 
 async function marksRunningApplications(dock, position) {
@@ -353,6 +378,7 @@ export function run() {
     onEachEdge(sitsInTheMiddleOfItsEdge),
     onEachEdge(slidesTowardsItsEdge),
     onEachEdge(reservesItsEdge, { 'dock-always-show': true }),
+    onEachEdge(reservesItsEdgeAgain, { 'dock-always-show': true, 'dock-show-in-overview': false }),
     onEachEdge(marksRunningApplications),
     onEachEdge(showsLabelsInside),
     onEachEdge(showsLabelsInside, { 'dock-always-show': true }),
