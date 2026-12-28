@@ -106,6 +106,10 @@ $clipboard-selected-bg: vars.$aurora-overview-selected-bg;
 .aurora-clipboard-item-label {
   font-size: 0.93em;
   font-family: sans-serif;
+
+  &:rtl {
+    text-align: right;
+  }
 }
 
 // Link card

@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -63,6 +64,10 @@ export class ClipboardItem extends St.Button {
     const card = this._buildCard();
     card.add_child(this._buttons);
     this.set_child(card);
+    // The buttons cover the end of the text, which may not be in the language of the Shell.
+    const { LTR, RTL } = Clutter.TextDirection;
+    const isRightToLeft = Pango.find_base_dir(entry.text, -1) === Pango.Direction.RTL;
+    card.text_direction = isRightToLeft ? RTL : LTR;
 
     this.connect('clicked', () => _actions.activate(entry));
     const keys = new Clutter.KeyController();

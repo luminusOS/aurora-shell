@@ -34,7 +34,8 @@
           "selected",
           "outlined",
           "overview",
-          "highlighted"
+          "highlighted",
+          "rtl"
         ]
       }
     ],

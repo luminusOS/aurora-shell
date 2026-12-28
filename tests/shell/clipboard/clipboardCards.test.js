@@ -21,6 +21,7 @@ import {
 
 const WORDS = 'These words take some of the space that a card has. ';
 const CODE = 'const value = compute(); // note';
+const HEBREW = 'מילים מימין לשמאל ';
 
 function findAll(actor, styleClass) {
   const matches = actor instanceof St.Widget && actor.has_style_class_name(styleClass);
@@ -80,7 +81,14 @@ async function textsAreShownInOneParagraph() {
 async function buttonsFloatOverTheContent() {
   copyImage(createImage(0x3366ccff));
   await waitForEntry('Image');
-  const texts = ['short', WORDS.repeat(10), `${CODE}\n${CODE}`, 'https://example.com/'];
+  const texts = [
+    'short',
+    WORDS.repeat(10),
+    HEBREW,
+    HEBREW.repeat(10),
+    `${CODE}\n${CODE}`,
+    'https://example.com/',
+  ];
   const cards = await openCards(...texts);
   cards.push(getCard('Image'));
   const { _list: list } = getClipboardManager().panel;
@@ -96,11 +104,13 @@ async function buttonsFloatOverTheContent() {
     await select(card);
     expect(card.height === height, `The height of "${text}" goes from ${height} to ${card.height}`);
 
+    // They cover the end of the text, which is on the left in some languages.
     const inset = kind === 'image' ? 6 : 0;
-    const { right, top } = getGaps(card, card._buttons);
+    const { left, right, top } = getGaps(card, card._buttons);
+    const side = text.startsWith(HEBREW.trim()) ? left : right;
     expect(
-      right === inset && top === inset,
-      `The buttons of "${text}" are ${right},${top} px from its corner`,
+      side === inset && top === inset,
+      `The buttons of "${text}" are ${side},${top} px from its corner`,
     );
     const [, , ...needed] = card._buttons.get_preferred_size();
     const used = card._buttons.get_size().map((length) => length + 2 * inset);
@@ -110,6 +120,18 @@ async function buttonsFloatOverTheContent() {
       expect(gaps.left === 0 && gaps.right === 0, `"${text}" is not as wide as its card`);
     }
   }
+}
+
+async function textsStartAwayFromTheButtons() {
+  const cards = await openCards('short', HEBREW);
+  await waitForLayout();
+  const [english, hebrew] = cards.map((card) => {
+    const { clutter_text: label } = findAll(card, 'aurora-clipboard-item-label')[0];
+    const { x, width } = label.get_layout().get_pixel_extents()[1];
+    return [x, label.width - x - width];
+  });
+  expect(english[0] === 0 && english[1] > 0, `"short" has ${english} px around it`);
+  expect(hebrew[1] === 0 && hebrew[0] > 0, `Hebrew has ${hebrew} px around it`);
 }
 
 async function codeShowsItsFirstLines() {
@@ -219,6 +241,7 @@ export async function run() {
     textsGrowUntilTheyAreCut,
     textsAreShownInOneParagraph,
     buttonsFloatOverTheContent,
+    textsStartAwayFromTheButtons,
     codeShowsItsFirstLines,
     linksShowTheirPreviews,
     imagesFillTheirCards,
