@@ -264,6 +264,24 @@ async function capturesOnlyWhenSomethingBehindItChanges() {
   });
 }
 
+async function waitsUntilAWindowHasAPlace() {
+  await withScene(FROSTED, async (scene) => {
+    const { get_transformed_extents: getExtents } = Clutter.Actor.prototype;
+    let early = 0;
+    Clutter.Actor.prototype.get_transformed_extents = function () {
+      // Mutter 51.2 logs a warning for each of them.
+      if (!this.allocation.is_initialized()) early++;
+      return getExtents.call(this);
+    };
+    try {
+      await scene.openWindow();
+    } finally {
+      Clutter.Actor.prototype.get_transformed_extents = getExtents;
+    }
+    expect(early === 0, `The glass asked ${early} times where a window without a layout is`);
+  });
+}
+
 async function followsTheOrderOfTheWindows() {
   await withScene(FROSTED, async (scene) => {
     const lower = await scene.openWindow();
@@ -458,6 +476,7 @@ export async function run() {
     hasTheCornersOfItsShape,
     showsAWindowInTheFrameThatMovesIt,
     capturesOnlyWhenSomethingBehindItChanges,
+    waitsUntilAWindowHasAPlace,
     followsTheOrderOfTheWindows,
     followsTheWallpaper,
     keepsItsImageWhenPartOfItIsRepainted,

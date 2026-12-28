@@ -98,6 +98,8 @@ export class MaterialWindowSources {
 
   private _isVisible(source: Source): boolean {
     if (!this._region || !source.mapped) return false;
+    // An actor has no place on the stage before its first layout, which is reported like any change.
+    if (!source.allocation.is_initialized()) return false;
 
     const extents = source.get_transformed_extents();
     const area = Mtk.Rectangle.from_graphene_rect(extents, Mtk.RoundingStrategy.GROW);
