@@ -44,7 +44,7 @@ Any new clipboard call requires all of the following evidence before acceptance:
 
 ## Subprocess review
 
-Capture Tools invokes the local `tesseract` executable only after an OCR action. It uses `Gio.Subprocess.new()` with an argument vector, supports cancellation and forced termination, and does not package a binary or transmit the image. A companion service would add installation and lifecycle work without changing this local, user-triggered boundary, so the direct subprocess is an accepted exception.
+Capture Tools asks the local `tesseract` executable for its languages when the module starts, because the OCR button only appears when there are some, and passes it an image only after an OCR action. It uses `Gio.Subprocess.new()` with an argument vector, supports cancellation and forced termination, and does not package a binary or transmit the image. A companion service would add installation and lifecycle work without changing this local, user-triggered boundary, so the direct subprocess is an accepted exception.
 
 The direct subprocess calls below use argument vectors and follow direct user actions:
 

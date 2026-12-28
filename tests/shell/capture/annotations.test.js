@@ -168,23 +168,23 @@ export async function run() {
     ui._selectionButton.checked = true;
     const [x, y] = ui._areaSelector.getGeometry();
     await ocr.run();
-    if (ocr.text !== 'Hello world' || !ocr.panel.visible)
+    if (ocr.text !== 'Hello world' || !ocr._panel.visible)
       throw new Error(`The recognized text is "${ocr.text}"`);
     if (canvas._ocrWords[0].x !== x + 10 || canvas._ocrWords[0].y !== y + 20)
       throw new Error('The recognized words are not over the image');
 
     ui._screenButton.checked = true;
-    if (ocr.text || ocr.panel.visible) throw new Error('The recognized text outlived its image');
+    if (ocr.text || ocr._panel.visible) throw new Error('The recognized text outlived its image');
     await ocr.run();
-    ocr.panel.get_allocation_box();
-    const panelArea = ocr.panel.get_transformed_extents();
+    ocr._panel.get_allocation_box();
+    const panelArea = ocr._panel.get_transformed_extents();
     for (const control of [toolbar, ui._panel]) {
       const [covered] = panelArea.intersection(control.get_transformed_extents());
       if (covered) throw new Error(`The recognized text covers ${control}`);
     }
     finished.delete(null);
     ui.close(true);
-    if (ocr.text || ocr.panel.visible || canvas._ocrWords.length > 0)
+    if (ocr.text || ocr._panel.visible || canvas._ocrWords.length > 0)
       throw new Error('The recognized text outlived the screenshot UI');
 
     installTesseract(1);

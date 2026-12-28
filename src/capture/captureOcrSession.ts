@@ -95,10 +95,6 @@ export class CaptureOcrSession {
     return buildWebSearchUri(this._text, this._settings.getString(WEB_SEARCH_ENGINE_KEY));
   }
 
-  get panel(): St.BoxLayout {
-    return this._panel;
-  }
-
   setVisible(visible: boolean): void {
     this._visible = visible;
     this._syncButton();

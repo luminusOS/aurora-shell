@@ -110,7 +110,7 @@ Use [Testing](testing.md) to choose Toolbox and package checks when the change c
 Use `logger` from `~/core/logger.ts`. Include the owning feature as a PascalCase prefix and log only state that helps diagnose a failure:
 
 ```typescript
-logger.warn('Service is unavailable', { prefix: '[MyModule]' });
+logger.warn('Service is unavailable', { prefix: 'MyModule' });
 ```
 
 Aurora Shell follows the [GNOME Extensions review guidelines](https://gjs.guide/extensions/review-guidelines/review-guidelines.html). In particular, do no dynamic work at import or construction time, clean up all enabled resources, keep GTK/Adw out of the Shell process, keep Shell libraries out of preferences, declare clipboard access, and do not ship executable binaries.

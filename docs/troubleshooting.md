@@ -55,9 +55,9 @@ If a test passes on the host but fails in Toolbox, rerun only that test in Toolb
 
 ## Capture Tools OCR
 
-Annotation and export do not require OCR. The OCR button appears only when the option is enabled. Install `tesseract` and the language data named by the `+`-separated preference. Leave the language field empty to derive a language from the system locale.
+Annotation and export do not require OCR. The OCR button appears only when the option is enabled and Tesseract has language data. Aurora looks for that when the module starts. Install `tesseract` and the language data named by the `+`-separated preference. Leave the language field empty to derive a language from the system locale.
 
-Aurora passes an argument vector directly to `Gio.Subprocess`; it does not invoke a shell. OCR runs only after the user requests it and remains local. A missing executable or language pack is reported as a Capture Tools error. Test the same language outside Aurora before changing the extension:
+Aurora passes an argument vector directly to `Gio.Subprocess`; it does not invoke a shell. It passes an image only after the user requests OCR, which remains local. A missing executable or language pack is reported as a Capture Tools error. Test the same language outside Aurora before changing the extension:
 
 ```bash
 tesseract --list-langs
