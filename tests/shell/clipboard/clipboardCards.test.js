@@ -197,6 +197,7 @@ async function imagesFillTheirCards() {
   const isMissing = (card) => findAll(card, 'aurora-clipboard-image-missing').length > 0;
 
   const panel = await openPanel();
+  expect(getCard('Image').accessible_name === 'Image', 'The image has no name');
   const { style } = getCard('Image');
   expect(style.includes(thumbnail.get_uri()), `The style of an image is "${style}"`);
   expect(!isMissing(getCard('Image')), 'An image is shown as missing');
@@ -205,6 +206,28 @@ async function imagesFillTheirCards() {
   panel._store.emit('changed');
   expect(!getCard('Image').style, 'The style of an image has a file that does not exist');
   expect(isMissing(getCard('Image')), 'A missing image is not shown as such');
+}
+
+/** A screen reader has nothing else to say about them. */
+async function cardsAndButtonsHaveNames() {
+  const link = 'https://example.com/';
+  await openPanel('  text\n', WORDS.repeat(10), link);
+  const { store } = getClipboardManager();
+  store.setPreview(await waitForEntry(link), { title: 'Title', description: '' });
+  store.togglePin(await waitForEntry(link));
+
+  const names = ['  text\n', WORDS.repeat(10), link].map((text) => getCard(text).accessible_name);
+  expect(names[0] === 'text' && names[2] === 'Title', `The cards are called ${names}`);
+  expect(WORDS.repeat(5).startsWith(names[1]), `The name of a long text is "${names[1]}"`);
+  for (const [text, expected] of [
+    ['  text\n', 'Pin,Delete,More Options'],
+    [link, 'Unpin,Delete,More Options'],
+  ]) {
+    const buttons = getCard(text)
+      ._buttons.get_children()
+      .map((button) => button.accessible_name);
+    expect(buttons.join() === expected, `The buttons are called ${buttons}`);
+  }
 }
 
 async function pinnedCardsKeepTheirPin() {
@@ -245,6 +268,7 @@ export async function run() {
     codeShowsItsFirstLines,
     linksShowTheirPreviews,
     imagesFillTheirCards,
+    cardsAndButtonsHaveNames,
     pinnedCardsKeepTheirPin,
     emptyHistoryExplainsItself,
   ]);

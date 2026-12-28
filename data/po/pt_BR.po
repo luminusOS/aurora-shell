@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aurora-shell\n"
 "Report-Msgid-Bugs-To: https://github.com/luminusOS/aurora-shell/issues\n"
-"POT-Creation-Date: 2026-12-26 21:05-0300\n"
+"POT-Creation-Date: 2026-12-28 13:21-0300\n"
 "PO-Revision-Date: 2026-07-16 09:20-0300\n"
 "Last-Translator: Aurora Shell Contributors\n"
 "Language-Team: Portuguese (Brazil)\n"
@@ -16,60 +16,60 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: dist/capture/captureOcrSession.js:29 dist/capture/captureOcrSession.js:34
+#: dist/capture/captureOcrSession.js:29 dist/capture/captureOcrSession.js:35
 msgid "Extract text"
 msgstr "Extrair texto"
 
-#: dist/capture/captureOcrSession.js:41
+#: dist/capture/captureOcrSession.js:43
 msgid "Copy text"
 msgstr "Copiar texto"
 
-#: dist/capture/captureOcrSession.js:44
+#: dist/capture/captureOcrSession.js:46
 msgid "Search the web"
 msgstr "Pesquisar na web"
 
-#: dist/capture/captureOcrSession.js:97
+#: dist/capture/captureOcrSession.js:99
 msgid "OCR unavailable"
 msgstr "OCR indisponível"
 
-#: dist/capture/captureOcrSession.js:97
+#: dist/capture/captureOcrSession.js:99
 msgid "Tesseract OCR and language data are not installed"
 msgstr "O Tesseract OCR e os dados de idioma não estão instalados"
 
-#: dist/capture/captureOcrSession.js:110 dist/capture/captureOcrSession.js:140
-#: dist/capture/captureOcrSession.js:155
+#: dist/capture/captureOcrSession.js:112 dist/capture/captureOcrSession.js:142
+#: dist/capture/captureOcrSession.js:157
 msgid "OCR"
 msgstr "OCR"
 
-#: dist/capture/captureOcrSession.js:110
+#: dist/capture/captureOcrSession.js:112
 msgid "No text found in the screenshot"
 msgstr "Nenhum texto encontrado na captura de tela"
 
-#: dist/capture/captureOcrSession.js:114
+#: dist/capture/captureOcrSession.js:116
 msgid "OCR failed"
 msgstr "Falha no OCR"
 
-#: dist/capture/captureOcrSession.js:114
+#: dist/capture/captureOcrSession.js:116
 msgid "Text recognition failed"
 msgstr "Falha no reconhecimento de texto"
 
-#: dist/capture/captureOcrSession.js:140
+#: dist/capture/captureOcrSession.js:142
 msgid "Recognized text copied"
 msgstr "Texto reconhecido copiado"
 
-#: dist/capture/captureOcrSession.js:155
+#: dist/capture/captureOcrSession.js:157
 msgid "Could not open the web search"
 msgstr "Não foi possível abrir a pesquisa na web."
 
-#: dist/capture/captureOverlay.js:174
+#: dist/capture/captureOverlay.js:168
 msgid "Screenshot failed"
 msgstr "Falha na captura de tela"
 
-#: dist/capture/captureOverlay.js:174
+#: dist/capture/captureOverlay.js:168
 msgid "Could not export the annotated screenshot"
 msgstr "Não foi possível exportar a captura de tela anotada"
 
-#: dist/capture/captureOverlay.js:189
+#: dist/capture/captureOverlay.js:183
 msgid "Type annotation text"
 msgstr "Digite o texto da anotação"
 
@@ -201,7 +201,7 @@ msgstr "%d linhas"
 
 #: dist/clipboard/clipboardHistory.manifest.js:8
 #: dist/clipboard/clipboardIndicator.js:18
-#: dist/clipboard/clipboardManager.js:124
+#: dist/clipboard/clipboardManager.js:123
 msgid "Clipboard History"
 msgstr "Histórico da área de transferência"
 
@@ -263,21 +263,29 @@ msgstr ""
 "Insere o texto selecionado no campo que estava em foco anteriormente. "
 "Atenção: requer um campo Wayland ativo compatível com text-input-v3"
 
-#: dist/clipboard/clipboardItem.js:117
-msgid "Copy"
-msgstr "Copiar"
-
-#: dist/clipboard/clipboardItem.js:119
+#: dist/clipboard/clipboardItem.js:33 dist/clipboard/clipboardItem.js:133
 msgid "Unpin"
 msgstr "Desafixar"
 
-#: dist/clipboard/clipboardItem.js:119
+#: dist/clipboard/clipboardItem.js:33 dist/clipboard/clipboardItem.js:133
 msgid "Pin"
 msgstr "Fixar"
 
-#: dist/clipboard/clipboardItem.js:121
+#: dist/clipboard/clipboardItem.js:38 dist/clipboard/clipboardItem.js:135
 msgid "Delete"
 msgstr "Excluir"
+
+#: dist/clipboard/clipboardItem.js:41
+msgid "More Options"
+msgstr "Mais opções"
+
+#: dist/clipboard/clipboardItem.js:131
+msgid "Copy"
+msgstr "Copiar"
+
+#: dist/clipboard/clipboardItem.js:145
+msgid "Image"
+msgstr "Imagem"
 
 #: dist/clipboard/clipboardList.js:100
 msgid "No Results"
@@ -295,7 +303,7 @@ msgstr "Tente outra busca."
 msgid "Copy text, links, code, or images to see them here."
 msgstr "Copie textos, links, códigos ou imagens para vê-los aqui."
 
-#: dist/clipboard/clipboardManager.js:125
+#: dist/clipboard/clipboardManager.js:124
 msgid "Could not save clipboard history. Cleared items may remain on disk."
 msgstr ""
 "Não foi possível salvar o histórico da área de transferência. Itens limpos "
@@ -330,6 +338,10 @@ msgstr "Sair"
 #: dist/desktop/trayIcons/trayIcons.manifest.js:8
 msgid "Tray Icons"
 msgstr "Ícones da bandeja"
+
+#: dist/desktop/trayIcons/trayContainer.js:67
+msgid "Hidden Icons"
+msgstr "Ícones ocultos"
 
 #: dist/desktop/trayIcons/trayIcons.manifest.js:9
 msgid "System tray with SNI and background app icons"
@@ -398,7 +410,7 @@ msgstr "Ampliar cursor ao agitar"
 msgid "Shake the mouse to enlarge the pointer"
 msgstr "Agite o mouse para ampliar o ponteiro"
 
-#: dist/dev/devTool.js:46 dist/dev/preferencesPage.js:14
+#: dist/dev/devTool.js:47 dist/dev/preferencesPage.js:14
 msgid "Developer Tools"
 msgstr "Ferramentas de desenvolvedor"
 
@@ -622,47 +634,47 @@ msgstr "Comportamento"
 msgid "Privacy &amp; Clipboard"
 msgstr "Privacidade e área de transferência"
 
-#: dist/panel/auroraMenu.js:82
+#: dist/panel/auroraMenu.js:83
 msgid "About This PC"
 msgstr "Sobre este computador"
 
-#: dist/panel/auroraMenu.js:87
+#: dist/panel/auroraMenu.js:88
 msgid "Home Folder"
 msgstr "Pasta pessoal"
 
-#: dist/panel/auroraMenu.js:90
+#: dist/panel/auroraMenu.js:91
 msgid "Downloads"
 msgstr "Downloads"
 
-#: dist/panel/auroraMenu.js:99
+#: dist/panel/auroraMenu.js:100
 msgid "System Settings"
 msgstr "Configurações do sistema"
 
-#: dist/panel/auroraMenu.js:104
+#: dist/panel/auroraMenu.js:105
 msgid "Software"
 msgstr "Aplicativos"
 
-#: dist/panel/auroraMenu.js:112
+#: dist/panel/auroraMenu.js:113
 msgid "Extensions"
 msgstr "Extensões"
 
-#: dist/panel/auroraMenu.js:152
+#: dist/panel/auroraMenu.js:153
 msgid "Recent Items"
 msgstr "Itens recentes"
 
-#: dist/panel/auroraMenu.js:160
+#: dist/panel/auroraMenu.js:161
 msgid "No recent items"
 msgstr "Nenhum item recente"
 
-#: dist/panel/auroraMenu.js:165
+#: dist/panel/auroraMenu.js:166
 msgid "Could not open the selected recent item."
 msgstr "Não foi possível abrir o item recente selecionado."
 
-#: dist/panel/auroraMenu.js:177
+#: dist/panel/auroraMenu.js:178
 msgid "Could not launch the selected command."
 msgstr "Não foi possível iniciar o comando selecionado."
 
-#: dist/panel/auroraMenu.js:183 dist/panel/auroraMenu.manifest.js:8
+#: dist/panel/auroraMenu.js:184 dist/panel/auroraMenu.manifest.js:8
 msgid "Aurora Menu"
 msgstr "Aurora Menu"
 
@@ -884,17 +896,17 @@ msgstr "Mostrar clima após o relógio"
 msgid "Place the weather indicator after the clock instead of before it"
 msgstr "Posiciona o indicador meteorológico depois do relógio, em vez de antes"
 
-#: dist/panel/externalBrightness/brightnessItem.js:84
+#: dist/panel/externalBrightness/brightnessItem.js:83
 #, javascript-format
 msgid "Brightness of %s"
 msgstr "Brilho de %s"
 
-#: dist/panel/externalBrightness/brightnessItem.js:105
+#: dist/panel/externalBrightness/brightnessItem.js:104
 msgid "Open brightness menu"
 msgstr "Abrir menu de brilho"
 
+#: dist/panel/externalBrightness/brightnessItem.js:105
 #: dist/panel/externalBrightness/brightnessItem.js:106
-#: dist/panel/externalBrightness/brightnessItem.js:107
 msgid "Brightness"
 msgstr "Brilho"
 
@@ -921,7 +933,7 @@ msgid "Configure raw DDC limits or pause individual external displays"
 msgstr ""
 "Configure limites DDC brutos ou pause monitores externos individualmente"
 
-#: dist/panel/externalBrightness/externalDisplay.js:47
+#: dist/panel/externalBrightness/externalDisplay.js:50
 msgid "External Display"
 msgstr "Monitor externo"
 
@@ -966,8 +978,8 @@ msgstr "Silenciar"
 msgid "No audio playing"
 msgstr "Nenhum áudio em reprodução"
 
-#: dist/panel/volumeMixer/volumeMixer.js:30
-#: dist/panel/volumeMixer/volumeMixer.js:45
+#: dist/panel/volumeMixer/volumeMixer.js:31
+#: dist/panel/volumeMixer/volumeMixer.js:47
 #: dist/panel/volumeMixer/volumeMixer.manifest.js:8
 msgid "Volume Mixer"
 msgstr "Mixer de Volume"
@@ -1286,11 +1298,19 @@ msgstr "Menos"
 msgid "More"
 msgstr "Mais"
 
-#: dist/preferences/optionRows.js:183
+#: dist/preferences/optionRows.js:168
+msgid "Hour"
+msgstr "Hora"
+
+#: dist/preferences/optionRows.js:170
+msgid "Minute"
+msgstr "Minuto"
+
+#: dist/preferences/optionRows.js:184
 msgid "Press a shortcut…"
 msgstr "Pressione um atalho…"
 
-#: dist/preferences/optionRows.js:183
+#: dist/preferences/optionRows.js:184
 msgid "Disabled"
 msgstr "Desativado"
 

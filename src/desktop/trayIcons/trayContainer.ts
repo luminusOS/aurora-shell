@@ -29,6 +29,7 @@ export class TrayContainer extends PanelMenu.Button {
   private readonly _chevron = new St.Button({
     child: this._arrow,
     style_class: 'aurora-tray-chevron',
+    accessible_name: _('Hidden Icons'),
     can_focus: true,
   });
   private readonly _scroll = new Clutter.ScrollController({
@@ -52,6 +53,7 @@ export class TrayContainer extends PanelMenu.Button {
     this.can_focus = false;
     this.track_hover = false;
 
+    this._chevron.add_accessible_state(Atk.StateType.EXPANDABLE);
     this._arrow.set_pivot_point(0.5, 0.5);
     this._arrow.rotation_angle_z = 180;
     const box = new St.BoxLayout({ style_class: 'aurora-tray-container' });
@@ -145,6 +147,9 @@ export class TrayContainer extends PanelMenu.Button {
 
   private _setExpanded(expanded: boolean): void {
     this._expanded = expanded;
+    if (expanded) this._chevron.add_accessible_state(Atk.StateType.EXPANDED);
+    else this._chevron.remove_accessible_state(Atk.StateType.EXPANDED);
+
     const animation = {
       duration: TOGGLE_DURATION_MS,
       mode: Clutter.AnimationMode.EASE_OUT_CUBIC,

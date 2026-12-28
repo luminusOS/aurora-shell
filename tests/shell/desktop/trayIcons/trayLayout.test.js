@@ -1,3 +1,4 @@
+import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -137,8 +138,12 @@ async function keyboardReachesHiddenIcons(input, settings) {
 
   await walk(Clutter.KEY_Right, [2, 3, 4, 5]);
   await walk(Clutter.KEY_Left, [4, 3, 2, 1, 0]);
+  const chevron = stops[0].get_accessible();
+  const isExpanded = () => chevron.ref_state_set().contains_state(Atk.StateType.EXPANDED);
+  expect(chevron.get_name() && !isExpanded(), 'A screen reader does not know what the chevron is');
   await input.press(Clutter.KEY_space);
   await waitForExpansion(1);
+  expect(isExpanded(), 'A screen reader does not know that all icons are there');
   global.stage.set_key_focus(null);
 }
 

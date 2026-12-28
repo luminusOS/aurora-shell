@@ -17,6 +17,8 @@ import { thumbnailPathFor } from '~/clipboard/clipboardImages.ts';
 import type { ClipboardEntry } from '~/clipboard/clipboardLog.ts';
 import { gettext as _ } from '~/shared/i18n.ts';
 
+const MAX_NAME_LENGTH = 200;
+
 export interface EntryActions {
   activate(entry: ClipboardEntry): void;
   togglePin(entry: ClipboardEntry): void;
@@ -49,16 +51,24 @@ export class ClipboardItem extends St.Button {
   ) {
     super({
       style_class: 'aurora-clipboard-item',
+      accessible_name: getName(entry),
       can_focus: true,
       x_expand: true,
       // Otherwise the content, which expands inside of the card, would stretch it.
       y_expand: false,
     });
 
-    this._pinButton = this._addButton('view-pin-symbolic', () => _actions.togglePin(entry));
+    const pinLabel = entry.pinned ? _('Unpin') : _('Pin');
+    this._pinButton = this._addButton('view-pin-symbolic', pinLabel, () =>
+      _actions.togglePin(entry),
+    );
     this._pinButton.checked = entry.pinned;
-    this._removeButton = this._addButton('user-trash-symbolic', () => _actions.remove(entry));
-    this._menuButton = this._addButton('view-more-symbolic', () => this._toggleMenu());
+    this._removeButton = this._addButton('user-trash-symbolic', _('Delete'), () =>
+      _actions.remove(entry),
+    );
+    this._menuButton = this._addButton('view-more-symbolic', _('More Options'), () =>
+      this._toggleMenu(),
+    );
     this.setSelected(false);
 
     const card = this._buildCard();
@@ -85,9 +95,10 @@ export class ClipboardItem extends St.Button {
     this._menuButton.visible = selected;
   }
 
-  private _addButton(iconName: string, action: () => void): St.Button {
+  private _addButton(iconName: string, label: string, action: () => void): St.Button {
     const button = new St.Button({
       style_class: 'aurora-clipboard-item-action',
+      accessible_name: label,
       child: new St.Icon({ icon_name: iconName, icon_size: 14 }),
     });
     button.connect('clicked', action);
@@ -149,4 +160,11 @@ export class ClipboardItem extends St.Button {
     this._buttons.connect('destroy', () => menu.destroy());
     return menu;
   }
+}
+
+function getName(entry: ClipboardEntry): string {
+  if (entry.kind === 'image') return _('Image');
+
+  const text = entry.preview?.title || entry.text.trim();
+  return text.slice(0, MAX_NAME_LENGTH);
 }
