@@ -2,7 +2,6 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
 import { CalendarServer } from '../../../support/calendarServer.js';
 import { passMinutes, restoreClock, stopClock, tick } from '../../../support/clock.js';
@@ -335,8 +334,6 @@ async function givesTheClockBack() {
 
 export async function run() {
   await waitForExtension(EXTENSION_UUID);
-  // The delays add up to more than the time that the helper waits for a test.
-  await Scripting.disableHelperAutoExit();
   await ensureOverviewHidden();
   settings.set_boolean('module-weather-clock', false);
   await server.start();

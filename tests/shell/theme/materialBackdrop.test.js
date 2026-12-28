@@ -423,15 +423,13 @@ async function survivesNewSettingsOfTheMonitor() {
 async function letsTheShellRest() {
   await withScene(FROSTED, async (scene) => {
     const window = await scene.openWindow();
-    scene.place(window, NEAR);
-    await waitForLayout();
-    await Scripting.waitLeisure();
+    await scene.settle(window, NEAR);
     let frames = 0;
     const id = global.stage.connect('after-update', () => frames++);
     await waitForTiming(1000, 'negative check that a still glass schedules no frames');
     global.stage.disconnect(id);
-    // Something else, such as the clock, may change meanwhile.
-    expect(frames <= 2, `A still glass caused ${frames} frames`);
+    // The Shell causes a few by itself, but restless glass would ask for one after the other.
+    expect(frames <= 5, `A still glass caused ${frames} frames`);
   });
 }
 

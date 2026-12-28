@@ -2,7 +2,7 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
-import { waitForCondition, waitForFrame, waitForTiming } from './testUtils.js';
+import { waitForCondition, waitForFrame, waitForLayout, waitForTiming } from './testUtils.js';
 
 /** The center of an actor, unless the pointer cannot reach it there. */
 export function getReachableCenter(actor) {
@@ -43,6 +43,12 @@ export function createInput() {
 
   const hover = async (actor) => moveTo(await waitUntilReachable(actor));
 
+  /** Mutter only queues the events that arrive, and the next frame handles them. */
+  const waitUntilHandled = async () => {
+    await waitForTiming(100, 'grace for the input thread');
+    await waitForLayout();
+  };
+
   return {
     pointer,
     moveTo,
@@ -59,14 +65,14 @@ export function createInput() {
       await hover(actor);
       setButton('PRESSED', button);
       setButton('RELEASED', button);
-      await waitForTiming(100, 'grace for the input thread');
+      await waitUntilHandled();
     },
     async press(keyval, modifier = null) {
       if (modifier) setKey(modifier, 'PRESSED');
       setKey(keyval, 'PRESSED');
       setKey(keyval, 'RELEASED');
       if (modifier) setKey(modifier, 'RELEASED');
-      await waitForTiming(100, 'grace for the input thread');
+      await waitUntilHandled();
     },
   };
 }

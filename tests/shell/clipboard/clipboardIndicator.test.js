@@ -16,6 +16,7 @@ import {
   EXTENSION_UUID,
   getAuroraSettings,
   waitForExtension,
+  waitForLayout,
 } from '../support/testUtils.js';
 
 const INDICATOR_KEY = 'clipboard-history-indicator';
@@ -50,6 +51,7 @@ async function indicatorStaysBesideQuickSettings() {
 
 async function indicatorOpensAndClosesThePanel() {
   const indicator = getIndicator();
+  await waitForLayout();
   expect(
     indicator.accessible_role === Atk.Role.PUSH_BUTTON && indicator.can_focus,
     'The indicator is not a button that the keyboard and screen readers can use',

@@ -48,6 +48,8 @@ export function init() {
 }
 
 export async function run() {
+  // All the shapes take about as long as the helper of the Shell waits before it leaves.
+  await Scripting.disableHelperAutoExit();
   await waitForExtension(EXTENSION_UUID);
   await ensureOverviewHidden();
   const seat = global.stage.context.get_backend().get_default_seat();

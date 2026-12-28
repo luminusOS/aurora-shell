@@ -33,7 +33,7 @@ const DETECTION_ARGS = `
       <arg name="error_status" type="i" direction="out"/>
       <arg name="error_message" type="s" direction="out"/>`;
 
-const SERVICE_XML = `
+const SERVICE_INFO = Gio.DBusInterfaceInfo.new_for_xml(`
 <node>
   <interface name="${INTERFACE_NAME}">
     <method name="Detect">${DETECTION_ARGS}
@@ -71,7 +71,7 @@ const SERVICE_XML = `
       <arg name="flags" type="u"/>
     </signal>
   </interface>
-</node>`;
+</node>`);
 
 /** Stands for the scale of a built-in display, which the test machine does not have. */
 const NativeScale = GObject.registerClass(
@@ -98,7 +98,7 @@ class FakeDdcutilService {
   holdsDetections = false;
   _held = [];
   _ownerId = 0;
-  _exported = Gio.DBusExportedObject.wrapJSObject(SERVICE_XML, this);
+  _exported = Gio.DBusExportedObject.wrapJSObject(SERVICE_INFO, this);
 
   constructor(displays) {
     this.connected = displays;
@@ -149,9 +149,9 @@ class FakeDdcutilService {
   }
 
   GetVcp(number, edid) {
-    const { model, brightness, max, isReadable } = this._find(number, edid);
-    this.calls.push(`read ${model}`);
-    return [brightness, max, '', isReadable ? 0 : -3005, 'No answer'];
+    const display = this._find(number, edid);
+    this.calls.push(`read ${display.number}`);
+    return [display.brightness, display.max, '', display.isReadable ? 0 : -3005, 'No answer'];
   }
 
   SetVcpWithContext(number, edid, code, value) {
@@ -277,7 +277,7 @@ const waitForTheBus = getTargets;
 /** Waits until the module has found the displays and read each one of them. */
 async function waitForRefresh() {
   await waitForFrame(
-    () => service.connected.every(({ model }) => service.calls.includes(`read ${model}`)),
+    () => service.connected.every(({ number }) => service.calls.includes(`read ${number}`)),
     'every display to be read',
   );
   const targets = await getTargets();

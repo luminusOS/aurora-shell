@@ -247,6 +247,8 @@ async function menuActionsRunOnce() {
     const item = menu._getMenuItems().find((menuItem) => menuItem.label.text === label);
     expect(item, `The menu has no "${label}"`);
     await input.click(item);
+    // The panel leaves the action for later.
+    await Scripting.waitLeisure();
   };
 
   await menuOf('first');

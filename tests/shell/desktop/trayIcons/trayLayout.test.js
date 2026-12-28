@@ -135,9 +135,13 @@ async function keyboardReachesHiddenIcons(input) {
 }
 
 /** What follows each scenario waits for the tray to be empty. */
-async function iconsLeaveDuringAnimations(input) {
+async function iconsLeaveDuringAnimations() {
   await addApplications(MANY);
-  for (let click = 0; click < 5; click++) await input.click(getTray()._chevron);
+  // The pointer may miss the chevron, which moves with the tray.
+  for (let click = 0; click < 5; click++) {
+    getTray()._chevron.emit('clicked', Clutter.BUTTON_PRIMARY);
+    await waitForLayout();
+  }
   expect(getTray()._row.get_transition('expansion'), 'The tray is not moving');
 }
 

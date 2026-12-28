@@ -129,6 +129,8 @@ async function looksAtItsOwnWindows() {
     () => small.has_focus() && small.get_monitor() === second.monitorIndex,
     'the focus on the other monitor',
   );
+  // Until it moved, the small window made room for the dock.
+  await waitUntilHidden(first, 'the maximized window alone');
   await waitForTiming(500, 'negative check: longer than the settle delay');
   expect(isHidden(first), 'The focus on another monitor brings the dock over a window');
   expect(isShown(second), 'A window away from the dock hides it');

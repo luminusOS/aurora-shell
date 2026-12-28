@@ -15,7 +15,7 @@ import {
 const MODULE_KEY = 'module-vela-vpn-quick-settings';
 const FALLBACK_KEY = 'vela-vpn-quick-settings-shell-fallback';
 const VELA_NAME = 'org.luminusos.Vela.Agent.Vpn1';
-const VELA_XML = `
+const VELA_INFO = Gio.DBusInterfaceInfo.new_for_xml(`
 <node>
   <interface name="${VELA_NAME}">
     <method name="SetConnectionActive">
@@ -23,7 +23,7 @@ const VELA_XML = `
       <arg type="b" direction="in"/>
     </method>
   </interface>
-</node>`;
+</node>`);
 
 const settings = getAuroraSettings();
 const connection = { get_path: () => '/org/freedesktop/NetworkManager/Settings/9' };
@@ -43,7 +43,7 @@ async function setEnabled(enabled) {
 
 /** Runs `action` with a Vela on the bus, which answers `error` if there is one. */
 async function withVela(error, action) {
-  const exported = Gio.DBusExportedObject.wrapJSObject(VELA_XML, {
+  const exported = Gio.DBusExportedObject.wrapJSObject(VELA_INFO, {
     SetConnectionActiveAsync([path, isActive], invocation) {
       velaCalls.push(`${path} ${isActive}`);
       if (error) invocation.return_dbus_error(error, 'Refused');

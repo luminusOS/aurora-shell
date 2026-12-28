@@ -145,12 +145,21 @@ export function waitForActorState(
   });
 }
 
+/** Asks for a frame after the idle work of the Shell, which slow frames would never let run. */
+function requestFrame() {
+  GLib.idle_add(GLib.PRIORITY_LOW, () => {
+    global.stage.queue_redraw();
+    return GLib.SOURCE_REMOVE;
+  });
+}
+
 /** Waits for what no signal announces, by checking it at every frame. */
 export function waitForFrame(evaluate, description) {
   return waitForCondition({
     evaluate: () => {
-      global.stage.queue_redraw();
-      return evaluate();
+      const value = evaluate();
+      if (!value) requestFrame();
+      return value;
     },
     signals: [[global.stage, 'after-update']],
     description,
@@ -191,6 +200,8 @@ export function waitForTiming(durationMs, reason) {
  * One that fails or hangs does not stop the others.
  */
 export async function runScenarios(scenarios, around = (scenario) => scenario()) {
+  // At the end, the Shell would fail to stop its helper, which leaves after 30 idle seconds.
+  await Scripting.disableHelperAutoExit();
   const failures = [];
   for (const scenario of scenarios) {
     console.log(`Scenario: ${scenario.name}`);
