@@ -28,10 +28,7 @@ type BrightnessScale = GObject.Object & {
  * Calls `onMoved` when the user moves the slider. The function it returns shows another level,
  * after the user releases the slider if they are dragging it.
  */
-function bindSlider(
-  slider: Slider,
-  onMoved: (to: number, from: number) => void,
-): (level: number) => void {
+function bindSlider(slider: Slider, onMoved: (level: number) => void): (level: number) => void {
   let shown = slider.value;
   let latest = shown;
   let isDragged = false;
@@ -48,9 +45,8 @@ function bindSlider(
     () => {
       if (slider.value === shown) return;
 
-      const from = shown;
       shown = slider.value;
-      onMoved(shown, from);
+      onMoved(shown);
     },
     'drag-begin',
     () => {
@@ -127,7 +123,9 @@ export class CombinedBrightnessItem extends QuickSlider {
   }
 
   private readonly _rows = new Map<BrightnessScale, BrightnessRow>();
-  private readonly _show = bindSlider(this.slider, (to, from) => this._shiftAll(to, from));
+  private readonly _show = bindSlider(this.slider, (level) => this._shiftAll(level));
+  /** What a drag asked of each display, which may refuse it or change on its own meanwhile. */
+  private _askedLevels: Map<BrightnessScale, number> | null = null;
 
   constructor(
     private readonly _displays: ExternalDisplays,
@@ -141,6 +139,17 @@ export class CombinedBrightnessItem extends QuickSlider {
     this.set_property('menu-button-accessible-name', _('Open brightness menu'));
     this.slider.accessible_name = _('Brightness');
     this.menu.setHeader(ICON_NAME, _('Brightness'));
+    this.slider.connectObject(
+      'drag-begin',
+      () => {
+        this._askedLevels = new Map();
+      },
+      'drag-end',
+      () => {
+        this._askedLevels = null;
+      },
+      this,
+    );
 
     // GNOME shows its own item again in its handler of this signal, which is older than this one.
     Main.brightnessManager.connectObject('changed', () => this._sync(), this);
@@ -197,9 +206,18 @@ export class CombinedBrightnessItem extends QuickSlider {
     this._show(combinedBrightness(this._activeScales.map(({ value }) => value)));
   }
 
-  private _shiftAll(to: number, from: number): void {
+  private _shiftAll(to: number): void {
     const scales = this._activeScales;
-    for (const scale of scales) scale.value = shiftBrightness(scale.value, from, to);
+    const levels = this._askedLevels || new Map<BrightnessScale, number>();
+    for (const scale of scales) {
+      if (!levels.has(scale)) levels.set(scale, scale.value);
+    }
+    const from = combinedBrightness(scales.map((scale) => levels.get(scale)!));
+    for (const scale of scales) {
+      const level = shiftBrightness(levels.get(scale)!, from, to);
+      levels.set(scale, level);
+      scale.value = level;
+    }
     showOsd(scales);
   }
 }

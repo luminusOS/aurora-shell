@@ -394,6 +394,44 @@ async function waitsForTheEndOfADrag() {
   expectCalls(['write 30 to TEST-27'], 'After both drags');
 }
 
+/** Displays refuse some steps of a drag, or change on their own meanwhile. */
+async function endsWhereTheDragEnds() {
+  service.announceChange(matching, 90);
+  service.announceChange(other, 25);
+  await waitForTheBus();
+  expectLevels([0.9, 0.8, 0.9, 0.5], 'Before the drag');
+
+  const { slider } = getMaster();
+  slider.emit('drag-begin');
+  slider.value = 0.8;
+  service.calls = [];
+  service.holdsDetections = true;
+  Main.layoutManager.emit('monitors-changed');
+  await waitForFrame(() => service.calls.includes('ListDetected'), 'the detection to start');
+  for (const level of [0.75, 0.7]) slider.value = level;
+  service.releaseDetections();
+  await waitForRefresh();
+  slider.value = 0.6;
+  expectLevels([0.6, 0.5, 0.6, 0.2], 'After a drag that spans a detection');
+
+  service.announceChange(matching, 100);
+  await waitForTheBus();
+  slider.value = 0.5;
+  slider.emit('drag-end');
+  expectLevels([0.5, 0.4, 0.5, 0.1], 'After a drag that is newer than the other change');
+
+  service.announceChange(other, 50);
+  await waitForTheBus();
+  slider.value = 0.9;
+  expectLevels([0.9, 0.3, 0.4, 0.9], 'With a step after the drag');
+
+  slider.emit('drag-begin');
+  slider.value = 1;
+  slider.value = 0.8;
+  slider.emit('drag-end');
+  expectLevels([0.8, 0.8, 0.8, 0.8], 'After a drag that touches the end');
+}
+
 async function returnsToTheTruthWhileDetecting() {
   service.holdsDetections = true;
   announcements = 0;
@@ -619,6 +657,7 @@ export async function run() {
         movesEveryDisplayAtOnce,
         movesOneDisplay,
         waitsForTheEndOfADrag,
+        endsWhereTheDragEnds,
         returnsToTheTruthWhileDetecting,
         detectsNewMonitors,
         leavesBacklightsToGnome,
