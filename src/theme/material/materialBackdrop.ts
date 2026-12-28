@@ -124,7 +124,7 @@ export class MaterialBackdrop extends Clutter.Actor {
     if (!this._look?.radius) return;
 
     const request = new MaterialCaptureRequest();
-    const sources = new MaterialWindowSources(() => request.invalidate());
+    const sources = new MaterialWindowSources(request);
     this._request = request;
     this._sources = sources;
     mapping.onDispose(() => {

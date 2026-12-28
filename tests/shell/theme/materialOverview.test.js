@@ -10,12 +10,13 @@ import {
   getOverviewWallpapers,
   runGlassScenarios,
 } from '../support/material.js';
-import { expect, waitForFrame, waitForLayout } from '../support/testUtils.js';
+import { expect, waitForFrame, waitForLayout, waitForTiming } from '../support/testUtils.js';
 import { readFrame } from '../support/viewPixels.js';
-import { showWorkspace } from '../support/windows.js';
+import { closeWindows, openWindow, showWorkspace } from '../support/windows.js';
 
 /** The level of the wallpaper, which is a plain gray. */
 const WALLPAPER = 224;
+const LARGE = { width: 900, height: 600 };
 
 const { layoutManager, overview } = Main;
 const { controls } = overview._overview;
@@ -118,12 +119,23 @@ async function readGlass(callback) {
   return levels;
 }
 
+const getGlasses = () =>
+  [layoutManager.panelBox, ...getDocks().map(({ container }) => container)].map(findGlass);
+
+/** Fails if a new copy would change what the glass shows. */
+async function expectFreshGlass(situation) {
+  const shown = await readGlass();
+  const fresh = await readGlass(() => {
+    for (const glass of getGlasses()) glass._request.invalidate();
+  });
+  const isFresh = shown.every((level, index) => Math.abs(level - fresh[index]) <= 1);
+  expect(isFresh, `The glass shows ${shown} instead of ${fresh} ${situation}`);
+}
+
 async function refreshesTheGlassAboveIt() {
   await useVariant('dark');
   const captures = await countCaptures();
-  const glasses = [layoutManager.panelBox, ...getDocks().map((dock) => dock.container)].map(
-    findGlass,
-  );
+  const { length } = getGlasses();
   const { showAppsButton } = overview.dash;
   for (const [situation, callback] of Object.entries({
     'when it opens': () => overview.show(),
@@ -139,18 +151,28 @@ async function refreshesTheGlassAboveIt() {
     const { alpha } = Main.panel.get_theme_node().get_background_color();
     expect(alpha === 0, `The top bar hides its glass ${situation}`);
     expect(
-      captures.count > glasses.length,
-      `${glasses.length} pieces of glass made only ${captures.count} copies ${situation}`,
+      captures.count > length,
+      `${length} pieces of glass made only ${captures.count} copies ${situation}`,
     );
-
-    const shown = await readGlass();
-    const fresh = await readGlass(() => {
-      for (const glass of glasses) glass._request.invalidate();
-    });
-    const isFresh = shown.every((level, index) => Math.abs(level - fresh[index]) <= 1);
-    expect(isFresh, `The glass shows ${shown} instead of ${fresh} ${situation}`);
+    await expectFreshGlass(situation);
   }
   showWorkspace(0);
+}
+
+/** The overview shows clones of the windows, which only their painting announces. */
+async function followsTheWindowsUntilTheyRest() {
+  const [first] = [await openWindow(LARGE), await openWindow(LARGE)];
+  await change(() => overview.show());
+  const captures = await countCaptures();
+  await waitForTiming(500, 'negative check: a still overview needs no new copies');
+  // The end of the animation may cause a few, but restless glass makes them in every frame.
+  expect(captures.count < 10, `The glass made ${captures.count} copies of a still overview`);
+
+  first.delete(global.get_current_time());
+  await waitForTiming(1200, 'delay: the Shell rearranges the other windows after 750 ms');
+  await expectFreshGlass('after a window closed');
+  await change(() => overview.hide());
+  await closeWindows();
 }
 
 /** Gives the desktop a plain color, and waits until the previous wallpaper fades away. */
@@ -173,6 +195,7 @@ export async function run() {
       coversEachMonitor,
       followsTheScaleOfTheTheme,
       refreshesTheGlassAboveIt,
+      followsTheWindowsUntilTheyRest,
     ],
     { 'dock-show-in-overview': true, 'dock-show-on-all-monitors': true },
   );

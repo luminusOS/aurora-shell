@@ -6,6 +6,8 @@ import type St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { MonitorGroup } from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
 
+import type { MaterialCaptureRequest } from '~/theme/material/materialCaptureRequest.internal.ts';
+
 /** The animation between workspaces covers the windows with a group of clones. */
 type Source = Meta.WindowActor | Meta.BackgroundActor | MonitorGroup;
 
@@ -15,7 +17,7 @@ function getOverviewMovers(): (St.Adjustment | St.Widget)[] {
   return [controls._stateAdjustment, controls._workspaceAdjustment, controls._searchController];
 }
 
-/** Reports changes in the windows and wallpapers that a region of the screen shows. */
+/** Asks for a new copy when the windows or wallpapers that a region of the screen shows change. */
 export class MaterialWindowSources {
   private readonly _groups: Clutter.Actor[] = [];
   /** Whether each source reached the region the last time it was checked. */
@@ -23,12 +25,12 @@ export class MaterialWindowSources {
   private readonly _overviewMovers = getOverviewMovers();
   private _region: Mtk.Rectangle | null = null;
 
-  constructor(private readonly _onChanged: () => void) {
+  constructor(private readonly _request: MaterialCaptureRequest) {
     this._watchGroup(global.window_group);
     this._watchGroup(Main.uiGroup);
-    global.display.connectObject('restacked', () => this._onChanged(), this);
+    global.display.connectObject('restacked', () => _request.invalidate(), this);
     for (const mover of this._overviewMovers)
-      mover.connectObject('notify', () => this._onChanged(), this);
+      mover.connectObject('notify', () => _request.invalidate(), this);
   }
 
   destroy(): void {
@@ -86,14 +88,20 @@ export class MaterialWindowSources {
   }
 
   private _update(source: Source): void {
+    // Clutter maps a hidden window for as long as it paints a clone, such as those of the overview.
+    if (source.is_in_clone_paint()) {
+      this._request.invalidateAfterPaint();
+      return;
+    }
+
     const wasVisible = this._sources.get(source);
     const visible = this._isVisible(source);
     this._sources.set(source, visible);
-    if (wasVisible || visible) this._onChanged();
+    if (wasVisible || visible) this._request.invalidate();
   }
 
   private _reportIfVisible(source: Source): void {
-    if (this._sources.get(source)) this._onChanged();
+    if (this._sources.get(source)) this._request.invalidate();
   }
 
   private _isVisible(source: Source): boolean {

@@ -12,6 +12,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
  * this class asks for and then grants once.
  */
 export class MaterialCaptureRequest {
+  /** Whether the current frame repaints the region of any glass. */
+  private static _isRepainting = false;
+
   private _view: Clutter.StageView | null = null;
   private _region: Mtk.Rectangle | null = null;
   private _pending = false;
@@ -32,6 +35,7 @@ export class MaterialCaptureRequest {
       },
       'after-update',
       (_stage: Clutter.Stage, view: Clutter.StageView) => {
+        MaterialCaptureRequest._isRepainting = false;
         if (view !== this._view || !this._granted) return;
 
         // Clutter does not paint transparent actors, so the request waits for a frame that does.
@@ -63,6 +67,11 @@ export class MaterialCaptureRequest {
     if (this._pending) global.stage.schedule_update();
   }
 
+  /** Asks for another copy because of what this frame paints, unless some glass made it do so. */
+  invalidateAfterPaint(): void {
+    if (!MaterialCaptureRequest._isRepainting) this.invalidate();
+  }
+
   /** Returns the pixels of the framebuffer to copy, if this paint may read them. */
   take(framebuffer: Cogl.Framebuffer): { view: Clutter.StageView; area: Mtk.Rectangle } | null {
     if (!this._granted || !this._view || !this._region) return null;
@@ -86,6 +95,7 @@ export class MaterialCaptureRequest {
 
     this._pending = false;
     this._granted = true;
+    MaterialCaptureRequest._isRepainting = true;
     // Not on the stage, because Clutter 51 transforms the clip of the stage itself twice.
     Main.uiGroup.queue_redraw_with_clip(this._region);
   }
