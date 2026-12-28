@@ -33,7 +33,7 @@ const MENU_ICONS: Record<string, string> = {
   gnome: 'start-here-symbolic',
   luminus: 'luminus-os-symbolic',
 };
-const EXTENSION_APPS = ['com.mattjakeman.ExtensionManager.desktop', 'org.gnome.Extensions.desktop'];
+const EXTENSION_APPS = ['org.gnome.Extensions.desktop', 'com.mattjakeman.ExtensionManager.desktop'];
 
 /** Adds a menu of shortcuts to the start of the panel. */
 export class AuroraMenu extends Module {

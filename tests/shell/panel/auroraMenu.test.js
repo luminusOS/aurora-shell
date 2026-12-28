@@ -194,10 +194,10 @@ async function opensApplications() {
   const downloads = GLib.get_user_special_dir(DIRECTORY_DOWNLOAD) || GLib.get_home_dir();
   expectToOpen('Downloads', `file://${downloads}`);
 
-  installed = ['org.gnome.Extensions.desktop'];
-  expectToOpen('Extensions', 'org.gnome.Extensions.desktop');
-  installed.push('com.mattjakeman.ExtensionManager.desktop');
+  installed = ['com.mattjakeman.ExtensionManager.desktop'];
   expectToOpen('Extensions', 'com.mattjakeman.ExtensionManager.desktop');
+  installed.push('org.gnome.Extensions.desktop');
+  expectToOpen('Extensions', 'org.gnome.Extensions.desktop');
 }
 
 async function changesThePanel() {
