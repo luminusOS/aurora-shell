@@ -5,7 +5,7 @@ import { logger } from '~/core/logger.ts';
 import type { TrayMenuEntry } from '~/desktop/trayIcons/trayMenu.ts';
 
 type MenuNode = [id: number, properties: MenuProperties, children: MenuNode[]];
-type MenuProperties = { type?: string; label?: string; enabled?: boolean; visible?: boolean };
+type MenuProperties = { type?: string; label?: unknown; enabled?: boolean; visible?: boolean };
 
 const INTERFACE = 'com.canonical.dbusmenu';
 const TIMEOUT_MS = 5000;
@@ -55,7 +55,8 @@ export async function fetchMenu(
       if (!visible) return [];
       if (type === 'separator') return ['separator'];
 
-      const entry = { label: removeMnemonic(label), enabled };
+      // Not every application sends a text.
+      const entry = { label: removeMnemonic(String(label)), enabled };
       if (children.length > 0) return [{ ...entry, children: toEntries(children) }];
 
       return [{ ...entry, activate: () => activate(id) }];

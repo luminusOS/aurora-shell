@@ -102,7 +102,7 @@ export function exitAllClients() {
 function packMenu({ id = 0, children = [], ...properties }) {
   const variants = Object.entries(properties).map(([name, value]) => [
     name.replaceAll('_', '-'),
-    new GLib.Variant(typeof value === 'string' ? 's' : 'b', value),
+    new GLib.Variant({ string: 's', boolean: 'b', number: 'i' }[typeof value], value),
   ]);
   return [
     id,
