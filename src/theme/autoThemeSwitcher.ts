@@ -9,7 +9,10 @@ const LIGHT_KEYS = [
 ] as const;
 const DARK_KEYS = ['auto-theme-switcher-dark-hours', 'auto-theme-switcher-dark-minutes'] as const;
 
-/** Changes to the light and the dark style at set times. In between, the user can pick the other. */
+/**
+ * Changes to the light and the dark style at set times. In between, the user can pick the other,
+ * until the screen is locked: the Shell turns extensions off meanwhile.
+ */
 export class AutoThemeSwitcher extends Module {
   override enable(): void {
     const { settings } = this.context;
