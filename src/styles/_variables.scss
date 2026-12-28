@@ -3,13 +3,11 @@
 @use 'palette' as palette;
 
 $variant: 'light' !default;
-$contrast: 'normal' !default;
 
 $aurora-panel-bg: palette.$dark-1;
 $aurora-panel-fg: palette.$light-1;
 $aurora-panel-light-text-fg: palette.$light-1;
 $aurora-panel-border: none;
-$aurora-overview-bg: palette.$dark-1;
 $aurora-dash-bg: palette.$dark-1;
 $aurora-dash-icon-color: palette.$light-1;
 $aurora-dash-separator-color: color.adjust(palette.$light-1, $alpha: -0.9);

@@ -1,31 +1,19 @@
-import { gettext as _ } from '~/shared/i18n.ts';
-
+import type Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import type { ExtensionContext } from '~/core/context.ts';
 import { Module } from '~/module.ts';
 
+/** Raises the windows that the Shell would only announce with a notification. */
 export class FocusLaunchedWindows extends Module {
-  private _demandsAttentionId = 0;
-
-  constructor(context: ExtensionContext) {
-    super(context);
-  }
-
   override enable(): void {
-    this.disable();
-    this._demandsAttentionId = global.display.connect(
+    this.scope.connect(
+      global.display,
       'window-demands-attention',
-      (_display, window) => {
-        Main.activateWindow(window);
-      },
+      (_display: Meta.Display, window: Meta.Window) => Main.activateWindow(window),
     );
   }
 
   override disable(): void {
-    if (this._demandsAttentionId) {
-      global.display.disconnect(this._demandsAttentionId);
-      this._demandsAttentionId = 0;
-    }
+    this.scope.dispose();
   }
 }

@@ -1,112 +1,52 @@
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import type { DateMenuButton } from 'resource:///org/gnome/shell/ui/dateMenu.js';
 
-type ClockPillSide = 'left' | 'right';
+const BOX_CLASS = 'aurora-clock-pill-box';
 
-type ClockPillEntry = {
-  id: string;
-  actor: St.Widget;
-  side: ClockPillSide;
-  order: number;
-};
+const positions = new WeakMap<Clutter.Actor, number>();
 
-export type ClockPillRegistration = {
-  unregister(): void;
-};
+function getClock(): St.Label {
+  return Main.panel.statusArea.dateMenu!._clockDisplay;
+}
 
-let _dateMenu: DateMenuButton | undefined;
-let _originalClockDisplay: St.Label | null = null;
-let _topBox: St.BoxLayout | null = null;
-const _entries = new Map<string, ClockPillEntry>();
+/** The box takes the look of the pill from the clock, so that it covers everything in it. */
+function wrapClock(clock: St.Label): St.Widget {
+  const parent = clock.get_parent() as St.Widget;
+  if (parent.has_style_class_name(BOX_CLASS)) return parent;
 
-function _ensureWrapper(): boolean {
-  if (_topBox && _originalClockDisplay) return true;
-
-  _dateMenu = Main.panel.statusArea.dateMenu;
-  if (!_dateMenu) return false;
-
-  _originalClockDisplay = _dateMenu._clockDisplay;
-  const clockParent = _originalClockDisplay.get_parent();
-  if (!clockParent) return false;
-
-  _topBox = new St.BoxLayout({
-    style_class: 'clock aurora-clock-pill-box',
+  const box = new St.BoxLayout({
+    style_class: `clock ${BOX_CLASS}`,
     y_align: Clutter.ActorAlign.CENTER,
     y_expand: true,
   });
-  _originalClockDisplay.remove_style_class_name('clock');
-  clockParent.replace_child(_originalClockDisplay, _topBox);
-  _rebuild();
-  return true;
+  clock.remove_style_class_name('clock');
+  parent.replace_child(clock, box);
+  box.add_child(clock);
+  return box;
 }
 
-function _removeFromTopBox(actor: St.Widget): void {
-  if (_topBox && actor.get_parent() === _topBox) _topBox.remove_child(actor);
+/** Shows a widget before the clock of the panel if `position` is negative, or else after it. */
+export function placeBesideClock(widget: St.Widget, position: number): void {
+  const box = wrapClock(getClock());
+  if (widget.get_parent()) box.remove_child(widget);
+
+  positions.set(widget, position);
+  const next = box.get_children().find((child) => (positions.get(child) || 0) > position);
+  if (next) box.insert_child_below(widget, next);
+  else box.add_child(widget);
 }
 
-function _sortEntries(side: ClockPillSide): ClockPillEntry[] {
-  return [..._entries.values()]
-    .filter((entry) => entry.side === side)
-    .sort((a, b) => a.order - b.order);
-}
+/** Destroys a widget that is beside the clock. */
+export function removeFromClock(widget: St.Widget): void {
+  widget.destroy();
 
-function _rebuild(): void {
-  if (!_topBox || !_originalClockDisplay) return;
+  const clock = getClock();
+  const box = clock.get_parent()!;
+  if (box.get_n_children() > 1) return;
 
-  for (const entry of _entries.values()) _removeFromTopBox(entry.actor);
-  _removeFromTopBox(_originalClockDisplay);
-
-  for (const entry of _sortEntries('left')) _topBox.add_child(entry.actor);
-  _topBox.add_child(_originalClockDisplay);
-  for (const entry of _sortEntries('right')) _topBox.add_child(entry.actor);
-}
-
-function _restoreIfEmpty(): void {
-  if (_entries.size > 0 || !_topBox || !_originalClockDisplay) return;
-
-  const topBoxParent = _topBox.get_parent();
-  _removeFromTopBox(_originalClockDisplay);
-  _originalClockDisplay.add_style_class_name('clock');
-  topBoxParent?.replace_child(_topBox, _originalClockDisplay);
-  _topBox.destroy();
-  _topBox = null;
-  _originalClockDisplay = null;
-  _dateMenu = undefined;
-}
-
-export function registerClockPillWidget(
-  id: string,
-  actor: St.Widget,
-  side: ClockPillSide,
-  order: number,
-): ClockPillRegistration | null {
-  unregisterClockPillWidget(id);
-  if (!_ensureWrapper()) return null;
-
-  _entries.set(id, { id, actor, side, order });
-  _rebuild();
-
-  return {
-    unregister: () => unregisterClockPillWidget(id),
-  };
-}
-
-export function unregisterClockPillWidget(id: string): void {
-  const entry = _entries.get(id);
-  if (!entry) return;
-
-  _removeFromTopBox(entry.actor);
-  _entries.delete(id);
-  _rebuild();
-  _restoreIfEmpty();
-}
-
-export function openClockMenu(): boolean {
-  const dateMenu = _dateMenu || Main.panel.statusArea.dateMenu;
-  if (!dateMenu) return false;
-
-  dateMenu.menu.open();
-  return true;
+  box.remove_child(clock);
+  clock.add_style_class_name('clock');
+  box.get_parent()!.replace_child(box, clock);
+  box.destroy();
 }

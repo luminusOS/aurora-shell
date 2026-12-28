@@ -1,30 +1,30 @@
-/* eslint camelcase: ["error", { properties: "never", allow: ["^script_"] }] */
-
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
-import Shell from 'gi://Shell';
-
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { QuickSlider } from 'resource:///org/gnome/shell/ui/quickSettings.js';
-import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
+import { Slider } from 'resource:///org/gnome/shell/ui/slider.js';
 
+import { runGtkScript } from '../../support/gtkProcess.js';
 import {
   EXTENSION_UUID,
+  expect,
   getAuroraSettings,
-  waitForCondition,
+  runScenarios,
   waitForExtension,
+  waitForFrame,
   waitForModuleState,
   waitForTiming,
 } from '../../support/testUtils.js';
 
 const BUS_NAME = 'com.ddcutil.DdcutilService';
-const OBJECT_PATH = '/com/ddcutil/DdcutilObject';
 const INTERFACE_NAME = 'com.ddcutil.DdcutilInterface';
-const AURORA_CONTEXT = 'aurora-shell-external-brightness';
 const BRIGHTNESS = 0x10;
-// Mirrors WRITE_SPACING_MS in externalBrightness.ts, minus timer jitter.
-const MIN_WRITE_GAP_MS = 140;
+const MODULE_KEY = 'module-external-brightness';
+const CALIBRATIONS_KEY = 'external-brightness-calibrations';
+const TARGETS_INTERFACE = 'org.gnome.Shell.Extensions.AuroraShell.Brightness';
+const TARGETS_PATH = `/${TARGETS_INTERFACE.replaceAll('.', '/')}`;
 
 const DETECTION_ARGS = `
       <arg name="flags" type="u" direction="in"/>
@@ -33,7 +33,7 @@ const DETECTION_ARGS = `
       <arg name="error_status" type="i" direction="out"/>
       <arg name="error_message" type="s" direction="out"/>`;
 
-const SERVICE_XML = `
+const SERVICE_INFO = Gio.DBusInterfaceInfo.new_for_xml(`
 <node>
   <interface name="${INTERFACE_NAME}">
     <method name="Detect">${DETECTION_ARGS}
@@ -71,20 +71,9 @@ const SERVICE_XML = `
       <arg name="flags" type="u"/>
     </signal>
   </interface>
-</node>`;
+</node>`);
 
-const ServiceEvents = GObject.registerClass(
-  {
-    Signals: {
-      'vcp-set': {},
-      'detection-called': {},
-      'read-called': {},
-      'calibration-changed': {},
-    },
-  },
-  class ServiceEvents extends GObject.Object {},
-);
-
+/** Stands for the scale of a built-in display, which the test machine does not have. */
 const NativeScale = GObject.registerClass(
   {
     Properties: {
@@ -92,55 +81,38 @@ const NativeScale = GObject.registerClass(
     },
   },
   class NativeScale extends GObject.Object {
-    get name() {
-      return 'Built-in Display';
-    }
-
-    get monitor() {
-      return global.backend.get_monitor_manager().get_logical_monitors()[0];
-    }
+    name = 'Built-in Display';
+    monitor = monitorManager.get_logical_monitors()[0];
   },
 );
 
 /**
- * In-process stand-in for ddcutil-service, owned on the test's private session bus. Like the real
- * service, ListDetected returns the last detection and only Detect sees newly connected displays.
+ * Stands for ddcutil-service. As with the real one, ListDetected returns the last detection and
+ * only Detect finds newly connected displays.
  */
 class FakeDdcutilService {
+  detected = [];
+  calls = [];
+  /** Services older than 1.0.14 have no ListDetected. */
+  isOld = false;
+  holdsDetections = false;
+  _held = [];
+  _ownerId = 0;
+  _exported = Gio.DBusExportedObject.wrapJSObject(SERVICE_INFO, this);
+
   constructor(displays) {
     this.connected = displays;
-    this.detected = [...displays];
-    this.calls = { Detect: 0, ListDetected: 0 };
-    this.writes = [];
-    this.holdListing = false;
-    this.pendingListing = null;
-    // Services older than 1.0.14 have no ListDetected and answer it with UnknownMethod.
-    this.listDetectedMissing = false;
-    this.holdWrite = false;
-    this.pendingWrite = null;
-    this.holdRead = false;
-    this.pendingRead = null;
-    this.pendingReadReply = null;
-    this.events = new ServiceEvents();
-    this._exported = Gio.DBusExportedObject.wrapJSObject(SERVICE_XML, this);
-    this._exported.export(Gio.DBus.session, OBJECT_PATH);
-    this._ownerId = 0;
+    this._exported.export(Gio.DBus.session, '/com/ddcutil/DdcutilObject');
   }
 
   own() {
-    return new Promise((resolve, reject) => {
-      this._ownerId = Gio.bus_own_name_on_connection(
-        Gio.DBus.session,
-        BUS_NAME,
-        Gio.BusNameOwnerFlags.NONE,
-        () => resolve(),
-        () => reject(new Error(`Could not own ${BUS_NAME}`)),
-      );
+    return new Promise((resolve) => {
+      this._ownerId = Gio.DBus.session.own_name(BUS_NAME, 0, () => resolve(), null);
     });
   }
 
   unown() {
-    if (this._ownerId) Gio.bus_unown_name(this._ownerId);
+    if (this._ownerId) Gio.DBus.session.unown_name(this._ownerId);
     this._ownerId = 0;
   }
 
@@ -149,1060 +121,550 @@ class FakeDdcutilService {
     this._exported.unexport();
   }
 
-  get detectionCalls() {
-    return this.calls.Detect + this.calls.ListDetected;
+  releaseDetections() {
+    this.holdsDetections = false;
+    for (const answer of this._held.splice(0)) answer();
   }
 
-  Detect(_flags) {
-    this.calls.Detect++;
-    this.detected = [...this.connected];
-    this.events.emit('detection-called');
-    return this._detectionReply();
-  }
-
-  _listDetected(_flags) {
-    this.calls.ListDetected++;
-    this.events.emit('detection-called');
-    return this._detectionReply();
-  }
-
-  ListDetectedAsync([flags], invocation) {
-    if (this.listDetectedMissing) {
-      this.calls.ListDetected++;
-      invocation.return_dbus_error(
-        'org.freedesktop.DBus.Error.UnknownMethod',
-        'No such method ListDetected',
-      );
-      return;
-    }
-    if (this.holdListing) {
-      this.calls.ListDetected++;
-      this.pendingListing = invocation;
-      this.events.emit('detection-called');
-      return;
-    }
-    invocation.return_value(new GLib.Variant('(ia(iiisssqsu)is)', this._listDetected(flags)));
-  }
-
-  releaseListing() {
-    this.holdListing = false;
-    this.pendingListing.return_value(new GLib.Variant('(ia(iiisssqsu)is)', this._detectionReply()));
-    this.pendingListing = null;
-  }
-
-  _detectionReply() {
-    const tuples = this.detected.map((display) => [
-      display.number,
-      0,
-      0,
-      display.vendor,
-      display.model,
-      display.serial,
-      display.productCode,
-      display.edid,
-      display.binarySerial,
-    ]);
-    return [tuples.length, tuples, 0, ''];
-  }
-
-  _getVcp(displayNumber, edid, _code, _flags) {
-    const display = this.connected.find((candidate) =>
-      edid ? candidate.edid === edid : candidate.number === displayNumber,
-    );
-    if (!display || !display.readable) return [0, 0, '', -3005, 'DDC communication failed'];
-
-    return [display.brightness, display.max, String(display.brightness), 0, ''];
-  }
-
-  GetVcpAsync(parameters, invocation) {
-    const reply = this._getVcp(...parameters);
-    if (this.holdRead) {
-      this.pendingRead = invocation;
-      this.pendingReadReply = reply;
-      this.events.emit('read-called');
-      return;
-    }
-    invocation.return_value(new GLib.Variant('(qqsis)', reply));
-  }
-
-  releaseRead(maximum) {
-    this.holdRead = false;
-    this.pendingReadReply[1] = maximum;
-    this.pendingRead.return_value(new GLib.Variant('(qqsis)', this.pendingReadReply));
-    this.pendingRead = null;
-    this.pendingReadReply = null;
-  }
-
-  _setVcp(displayNumber, edid, code, value, context, _flags) {
-    const display = this.connected.find((candidate) =>
-      edid ? candidate.edid === edid : candidate.number === displayNumber,
-    );
-    if (display) display.brightness = value;
-
-    this.writes.push({
-      displayNumber,
-      edid,
-      code,
-      value,
-      context,
-      time: GLib.get_monotonic_time() / 1000,
-    });
-    this.events.emit('vcp-set');
-    return [0, ''];
-  }
-
-  SetVcpWithContextAsync(parameters, invocation) {
-    if (this.holdWrite) this.pendingWrite = invocation;
-    const reply = this._setVcp(...parameters);
-    if (!this.holdWrite) invocation.return_value(new GLib.Variant('(is)', reply));
-  }
-
-  releaseWrite() {
-    this.holdWrite = false;
-    this.pendingWrite.return_value(new GLib.Variant('(is)', [0, '']));
-    this.pendingWrite = null;
-  }
-
-  emitBrightnessChange(display, value) {
+  /** Tells that another client changed the brightness of a display. */
+  announceChange(display, value) {
     display.brightness = value;
     this._exported.emit_signal(
       'VcpValueChanged',
-      new GLib.Variant('(isyqssu)', [
-        display.number,
-        display.edid,
-        BRIGHTNESS,
-        value,
-        ':1.99',
-        'other',
-        0,
-      ]),
+      new GLib.Variant('(isyqssu)', [display.number, display.edid, BRIGHTNESS, value, '', '', 0]),
     );
+  }
+
+  DetectAsync(_parameters, invocation) {
+    this.calls.push('Detect');
+    this.detected = [...this.connected];
+    this._answerDetection(invocation);
+  }
+
+  ListDetectedAsync(_parameters, invocation) {
+    this.calls.push('ListDetected');
+    if (this.isOld)
+      invocation.return_dbus_error('org.freedesktop.DBus.Error.UnknownMethod', 'No such method');
+    else this._answerDetection(invocation);
+  }
+
+  GetVcp(number, edid) {
+    const display = this._find(number, edid);
+    this.calls.push(`read ${display.number}`);
+    return [display.brightness, display.max, '', display.isReadable ? 0 : -3005, 'No answer'];
+  }
+
+  SetVcpWithContext(number, edid, code, value) {
+    const display = this._find(number, edid);
+    display.brightness = value;
+    this.calls.push(
+      `write ${value} to ${display.model}${code === BRIGHTNESS ? '' : ` as ${code}`}`,
+    );
+    return [0, ''];
+  }
+
+  _find(number, edid) {
+    return this.connected.find((display) =>
+      edid ? display.edid === edid : display.number === number,
+    );
+  }
+
+  _answerDetection(invocation) {
+    const displays = this.detected.map(({ number, vendor, model, serial, edid }) => [
+      number,
+      0,
+      0,
+      vendor,
+      model,
+      serial,
+      0,
+      edid,
+      0,
+    ]);
+    const reply = new GLib.Variant('(ia(iiisssqsu)is)', [displays.length, displays, 0, '']);
+    const answer = () => invocation.return_value(reply);
+    if (this.holdsDetections) this._held.push(answer);
+    else answer();
   }
 }
 
-function quickSettingsMenu() {
-  return Main.panel.statusArea.quickSettings.menu;
-}
+const createDisplay = (number, model, changes = {}) => ({
+  number,
+  model,
+  vendor: 'TST',
+  serial: `S${number}`,
+  edid: `EDID-${number}`,
+  brightness: 10,
+  max: 50,
+  isReadable: true,
+  ...changes,
+});
 
-// The bundler renames registered classes, so sliders are recognised by their label's style class.
-function displayNameLabel(item) {
-  const content = item.get_child();
-  if (!content) return null;
+const { menu: quickSettings } = Main.panel.statusArea.quickSettings;
+const monitorManager = global.backend.get_monitor_manager();
+const settings = getAuroraSettings();
+let nativeItem = null;
+let nativeScale = null;
+let service = null;
+/** The display that Mutter knows as the monitor of the test, and one that it does not know. */
+let matching = null;
+let other = null;
+let osds = [];
+let startingCalls = [];
+/** How many times the preferences were told to look again. */
+let announcements = 0;
 
-  const label = content.get_first_child();
-  if (!label || !label.has_style_class_name('aurora-external-brightness-label')) return null;
+const walk = (actor) => [actor, ...actor.get_children().flatMap(walk)];
+const getMaster = () =>
+  quickSettings._grid
+    .get_children()
+    .find((item) => item.style_class?.includes('aurora-external-brightness-master'));
+const getRows = () =>
+  getMaster()
+    .menu._getMenuItems()
+    .map((item) => ({
+      label: walk(item).find((actor) => actor instanceof St.Label),
+      slider: walk(item).find((actor) => actor instanceof Slider),
+    }));
+const getNames = () => getRows().map(({ label }) => label.text);
+const getSlider = (name) => getRows().find(({ label }) => label.text === name).slider;
 
-  return label;
-}
-
-function brightnessSliders() {
-  return allBrightnessSliders().filter((slider) => sliderLabel(slider) !== 'Built-in Display');
-}
-
-function allBrightnessSliders() {
-  const master = masterSlider();
-  if (!master) return [];
-  return master.menu
-    ._getMenuItems()
-    .flatMap((item) =>
-      item
-        .get_children()
-        .filter((child) => child instanceof QuickSlider && displayNameLabel(child)),
-    );
-}
-
-function masterSlider() {
-  return quickSettingsMenu()
-    ._grid.get_children()
-    .find(
-      (child) =>
-        child instanceof QuickSlider &&
-        child.has_style_class_name('aurora-external-brightness-master'),
-    );
-}
-
-const CALIBRATION_PATH = '/org/gnome/Shell/Extensions/AuroraShell/Brightness';
-const CALIBRATION_INTERFACE = 'org.gnome.Shell.Extensions.AuroraShell.Brightness';
-const calibrationEvents = new ServiceEvents();
-let calibrationState = [];
-
-function calibrationCall(method, parameters = null) {
-  return Gio.DBus.session.call(
-    'org.gnome.Shell',
-    CALIBRATION_PATH,
-    CALIBRATION_INTERFACE,
-    method,
-    parameters,
-    null,
-    Gio.DBusCallFlags.NO_AUTO_START,
-    5000,
-    null,
+/** Checks the levels of the master, the built-in display and the external ones. */
+function expectLevels(expected, situation) {
+  const levels = [getMaster(), ...getRows()].map(({ slider }) => slider.value);
+  expect(
+    levels.length === expected.length &&
+      levels.every((level, index) => Math.abs(level - expected[index]) < 0.001),
+    `${situation}, the levels are ${levels.map((level) => level.toFixed(3))}`,
   );
 }
 
-async function calibrationTargets() {
-  const reply = await calibrationCall('GetTargets');
+function expectNames(expected, situation) {
+  const names = getNames();
+  expect(names.join() === expected.join(), `${situation}, the menu shows ${names.join()}`);
+}
+
+/** Checks what the service has got since the last check, without the reading of each display. */
+function expectCalls(expected, situation) {
+  const calls = service.calls.splice(0).filter((call) => !call.startsWith('read'));
+  expect(calls.join() === expected.join(), `${situation}, the service gets ${calls.join()}`);
+}
+
+async function getTargets() {
+  const reply = await Gio.DBus.session.call(
+    'org.gnome.Shell',
+    TARGETS_PATH,
+    TARGETS_INTERFACE,
+    'GetTargets',
+    null,
+    null,
+    Gio.DBusCallFlags.NO_AUTO_START,
+    1000,
+    null,
+  );
   const [targets] = reply.deepUnpack();
-  return targets.map(([displayId, name, mode, reportedMax, min, max, available]) => ({
-    displayId,
+  return targets.map(([id, name, ...calibration]) => ({
+    id,
     name,
-    mode,
-    reportedMax,
-    min,
-    max,
-    available,
+    calibration: calibration.slice(0, 4).join(),
+    isAvailable: calibration[4],
   }));
 }
 
-async function calibrationTarget(name) {
-  const target = (await calibrationTargets()).find((item) => item.name === name);
-  if (!target) throw new Error(`No calibration target for ${name}`);
-  return target;
-}
+/** The bus keeps the order, so this ends after everything that was sent before it has arrived. */
+const waitForTheBus = getTargets;
 
-/** Saves a profile the way the preferences do, and waits for the Shell to report it. */
-async function saveCalibration(settings, target, mode, min = 0, max = 0) {
-  const others = settings
-    .get_strv('external-brightness-calibrations')
-    .filter((entry) => !entry.startsWith(`${target.displayId}:`));
-  const entry = [target.displayId, mode, min, max, target.reportedMax].join(':');
-  settings.set_strv(
-    'external-brightness-calibrations',
-    mode === 'reported' ? others : [...others, entry],
+/** Waits until the module has found the displays and read each one of them. */
+async function waitForRefresh() {
+  await waitForFrame(
+    () => service.connected.every(({ number }) => service.calls.includes(`read ${number}`)),
+    'every display to be read',
   );
-  await waitForCondition({
-    evaluate: () =>
-      calibrationState.some(
-        (item) =>
-          item.displayId === target.displayId &&
-          item.mode === mode &&
-          (mode !== 'manual' || (item.min === min && item.max === max)),
-      ),
-    signals: [[calibrationEvents, 'calibration-changed']],
-    description: `the Shell to apply the ${mode} profile of ${target.name}`,
-  });
+  const targets = await getTargets();
+  expect(
+    targets.every(({ isAvailable }) => isAvailable),
+    `After a refresh, the targets are ${JSON.stringify(targets)}`,
+  );
 }
 
-async function captureBrightnessUi(path) {
-  await waitForTiming(500, 'animation: let the brightness controls finish opening');
-  const stream = Gio.File.new_for_path(path).replace(null, false, Gio.FileCreateFlags.NONE, null);
+async function refresh() {
+  service.calls = [];
+  Main.layoutManager.emit('monitors-changed');
+  await waitForRefresh();
+}
+
+async function setEnabled(enabled) {
+  settings.set_boolean(MODULE_KEY, enabled);
+  await waitForModuleState(settings, MODULE_KEY, 'external-brightness', enabled);
+}
+
+/** Runs `action` while Mutter also reports another monitor. */
+async function withMonitor(properties, action) {
+  const { get_monitors: getMonitors } = monitorManager;
+  const extra = {
+    get_vendor: () => 'TST',
+    get_product: () => properties.product,
+    get_serial: () => properties.serial,
+    get_display_name: () => properties.product,
+    get_connector: () => 'DP-99',
+    get_backlight: () => properties.backlight || null,
+    is_active: () => properties.isActive,
+  };
+  monitorManager.get_monitors = () => [...getMonitors.call(monitorManager), extra];
   try {
-    await new Shell.Screenshot().screenshot(false, stream);
+    await action();
   } finally {
-    stream.close(null);
+    monitorManager.get_monitors = getMonitors;
   }
 }
 
-/** The id a calibration profile is stored under: a SHA-256 of the monitor model, not its EDID. */
-function modelId(display) {
-  const model = [display.vendor, display.productCode, display.model].join('\n');
-  return GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, model, -1);
+function setNativeScale(scale) {
+  nativeScale = scale;
+  Main.brightnessManager.emit('changed');
 }
 
-function sliderLabel(slider) {
-  return displayNameLabel(slider).text;
+async function calibrate(display, profile) {
+  const label = display.name || display.model;
+  const { id } = (await getTargets()).find(({ name }) => name === label);
+  announcements = 0;
+  settings.set_strv(CALIBRATIONS_KEY, [`${id}:${profile}`]);
+  await waitForFrame(() => announcements === 2, 'the calibration to be in use');
 }
 
-async function waitForSliderCount(count, description) {
-  if (count > 0) {
-    await waitForCondition({
-      evaluate: () => masterSlider(),
-      signals: [[quickSettingsMenu()._grid, 'child-added']],
-      description: 'the master slider to appear',
-    });
-  }
-  const master = masterSlider();
-  await waitForCondition({
-    evaluate: () => brightnessSliders().length === count,
-    signals: master
-      ? [
-          [master.menu.box, 'child-added'],
-          [master.menu.box, 'child-removed'],
-        ]
-      : [],
-    description,
+async function listsEveryDisplay() {
+  expectNames(['Built-in Display', matching.name, 'TEST-27'], 'At first');
+  expectLevels([0.8, 0.8, 0.4, 0.2], 'At first');
+  const { accessible_name: accessibleName } = getSlider('TEST-27');
+  expect(accessibleName === 'Brightness of TEST-27', `A slider is called "${accessibleName}"`);
+
+  const master = getMaster();
+  expect(master.get_next_sibling() === nativeItem, 'It is not in the place of the slider of GNOME');
+  expect(master.visible && !nativeItem.visible, 'It does not replace the slider of GNOME');
+  master._menuButton.emit('clicked', 1);
+  expect(master.menu.isOpen, 'The arrow does not open the menu');
+}
+
+async function movesEveryDisplayAtOnce() {
+  const { slider } = getMaster();
+  slider.value = 0.7;
+  expectLevels([0.7, 0.7, 0.3, 0.1], 'After a small step');
+  expect(osds.length === 1, `One change shows the OSD ${osds.length} times`);
+  await waitForTiming(250, 'delay: the pause between two writes');
+  slider.value = 0;
+  expectLevels([0, 0, 0, 0], 'At the start');
+  await waitForTiming(250, 'delay: the pause between two writes');
+  slider.value = 1;
+  expectLevels([1, 1, 1, 1], 'At the end');
+  await waitForTheBus();
+  const expected = [30, 5, 0, 0, 100, 50].map(
+    (value, index) => `write ${value} to ${[matching, other][index % 2].model}`,
+  );
+  expectCalls(expected, 'After three changes');
+}
+
+async function movesOneDisplay() {
+  getSlider(matching.name).value = 0.9;
+  expectLevels([0.9, 0.8, 0.9, 0.2], 'After a change to an external display');
+  expect(osds.splice(0).join() === '0: 0.90', 'The OSD does not show the display that changed');
+  getSlider('TEST-27').value = 0.5;
+  expect(osds.length === 0, 'There is an OSD for a display that Mutter does not know');
+  getSlider('Built-in Display').value = 0.1;
+  expect(Math.abs(nativeScale.value - 0.1) < 0.001, 'The built-in display does not change');
+  expectLevels([0.9, 0.1, 0.9, 0.5], 'After a change to each display');
+  await waitForTheBus();
+  expectCalls([`write 90 to ${matching.model}`, 'write 25 to TEST-27'], 'After each change');
+}
+
+async function waitsForTheEndOfADrag() {
+  const slider = getSlider('TEST-27');
+  slider.emit('drag-begin');
+  service.announceChange(other, 45);
+  await waitForTheBus();
+  expect(Math.abs(slider.value - 0.2) < 0.001, 'A change by another client moves it during a drag');
+  slider.emit('drag-end');
+  expectLevels([0.9, 0.8, 0.4, 0.9], 'After the drag');
+
+  slider.emit('drag-begin');
+  service.announceChange(other, 5);
+  await waitForTheBus();
+  slider.value = 0.6;
+  slider.emit('drag-end');
+  expectLevels([0.8, 0.8, 0.4, 0.6], 'After a drag that is newer than the other change');
+  await waitForTheBus();
+  expectCalls(['write 30 to TEST-27'], 'After both drags');
+}
+
+async function returnsToTheTruthWhileDetecting() {
+  service.holdsDetections = true;
+  announcements = 0;
+  Main.layoutManager.emit('monitors-changed');
+  const targets = await getTargets();
+  expect(
+    announcements > 0 && targets.every(({ isAvailable }) => !isAvailable),
+    'The preferences do not get to know about the detection',
+  );
+  await waitForFrame(() => service.calls.includes('ListDetected'), 'the detection to start');
+  getSlider('TEST-27').value = 0.9;
+  expectLevels([0.8, 0.8, 0.4, 0.2], 'After a change during a detection');
+  getMaster().slider.value = 0.7;
+  getMaster().slider.value = 0.6;
+  expectLevels([0.6, 0.6, 0.4, 0.2], 'After two changes to all during a detection');
+
+  // The displays may be others by now, so this answer is worth nothing.
+  Main.layoutManager.emit('monitors-changed');
+  service.releaseDetections();
+  await waitForTiming(200, 'negative check: nothing goes on with the first detection');
+  expect(
+    service.calls.every((call) => !call.startsWith('read')),
+    'A detection goes on after the monitors changed again',
+  );
+  await waitForRefresh();
+  expectCalls(['ListDetected', 'ListDetected'], 'After both detections');
+}
+
+async function detectsNewMonitors() {
+  const slider = getSlider('TEST-27');
+  await refresh();
+  expectCalls(['ListDetected'], 'After a change to the same monitors');
+
+  service.connected.splice(1, 0, createDisplay(4, 'HOTPLUG-24'));
+  await withMonitor({ product: 'Unrelated', serial: '', isActive: true }, refresh);
+  expectCalls(['Detect'], 'After a new monitor');
+  expectNames(['Built-in Display', matching.name, 'TEST-27', 'HOTPLUG-24'], 'After a new monitor');
+  expect(getSlider('TEST-27') === slider, 'A display that stayed has a new slider');
+
+  service.connected = [other];
+  await refresh();
+  expectCalls(['Detect'], 'After monitors went away');
+  expectNames(['Built-in Display', 'TEST-27'], 'After monitors went away');
+}
+
+async function leavesBacklightsToGnome() {
+  const { model: product, serial } = other;
+  const properties = { product, serial, backlight: {}, isActive: false };
+  await withMonitor(properties, async () => {
+    await refresh();
+    expectNames(['Built-in Display', matching.name, 'TEST-27'], 'With an inactive backlight');
+    properties.isActive = true;
+    service.calls = [];
+    Main.layoutManager.emit('monitors-changed');
+    await waitForFrame(() => getNames().length === 2, 'GNOME to take over the display');
+    expectNames(['Built-in Display', matching.name], 'With an active backlight');
   });
-  if (count > 0) {
-    calibrationState = await calibrationTargets();
-    await waitForCondition({
-      evaluate: () =>
-        calibrationState.length === count && calibrationState.every((item) => item.available),
-      signals: [[calibrationEvents, 'calibration-changed']],
-      description: 'display enumeration to finish before using its controls',
-    });
-  }
 }
 
-function assertSlidersFollowGnomeSliders() {
-  const first = masterSlider();
-  const previous = first.get_previous_sibling();
-  if (!(previous instanceof QuickSlider))
-    throw new Error('External brightness sliders are not placed right after GNOME’s own sliders');
-
-  if (!first.menuEnabled) throw new Error('The master has no menu arrow');
+async function tellsEqualDisplaysApart() {
+  const twins = [5, 6].map((number) => createDisplay(number, 'TWIN', { edid: 'EDID-TWIN' }));
+  service.connected.push(...twins);
+  service.detected = [...service.connected];
+  await refresh();
+  expectNames(['Built-in Display', matching.name, 'TEST-27', 'TWIN (1)', 'TWIN (2)'], 'With twins');
+  getSlider('TWIN (2)').value = 0.8;
+  await waitForTheBus();
+  const levels = twins.map(({ brightness }) => brightness).join();
+  expect(levels === '10,40', `After a change to the second, the twins are at ${levels}`);
 }
 
-export var METRICS = {};
+async function followsTheScalesOfGnome() {
+  nativeScale.value = 0.9;
+  expectLevels([0.9, 0.9, 0.4, 0.2], 'After GNOME changed the built-in display');
+  setNativeScale(null);
+  expectLevels([0.4, 0.4, 0.2], 'Without the built-in display');
+  setNativeScale(new NativeScale({ value: 0.6 }));
+  expectNames(['Built-in Display', matching.name, 'TEST-27'], 'With another built-in display');
+  expectLevels([0.6, 0.6, 0.4, 0.2], 'With another built-in display');
+  expect(!nativeItem.visible, 'The slider of GNOME is back');
+}
 
-export function init() {
-  Scripting.defineScriptEvent(
-    'slidersMatchDisplays',
-    'Sliders match readable displays, names and placement',
+async function givesWayWithoutTheService() {
+  const master = getMaster();
+  master.menu.open({ animate: false });
+  service.unown();
+  await waitForFrame(() => !master.visible, 'the sliders to go away with the service');
+  expect(nativeItem.visible, 'The slider of GNOME does not return');
+  expect(!master.menu.isOpen, 'The menu stays open');
+  setNativeScale(null);
+  expect(!nativeItem.visible, 'GNOME shows a slider without a display');
+  setNativeScale(new NativeScale());
+  service.calls = [];
+  startingCalls = [];
+  await waitForTiming(1000, 'negative check: nothing calls a service that is not there');
+  expectCalls([], 'After it went away');
+
+  service.isOld = true;
+  await service.own();
+  await waitForRefresh();
+  expectCalls(['ListDetected', 'Detect'], 'With an older service');
+  expectNames(['Built-in Display', matching.name, 'TEST-27'], 'With an older service');
+  expect(startingCalls.length === 0, `Another call can start the service: ${startingCalls}`);
+}
+
+async function staysInTheStoredRange() {
+  await calibrate(other, 'manual:5:35:50');
+  expectLevels([0.8, 0.8, 0.4, 5 / 30], 'With a stored range');
+  expectCalls([], 'With a stored range');
+  getMaster().slider.value = 1;
+  await waitForTheBus();
+  expectCalls([`write 100 to ${matching.model}`, 'write 35 to TEST-27'], 'At the end of the range');
+
+  await calibrate(other, 'manual:6:35:40');
+  const slider = getSlider('TEST-27');
+  expect(!slider.reactive && !slider.can_focus, 'A range for another maximum is in use');
+  getMaster().slider.value = 0.5;
+  await waitForTheBus();
+  expect(other.brightness === 35, 'Moving every display changes a paused one');
+  expectLevels([0.5, 0.5, 0.5, slider.value], 'With a paused display');
+
+  await calibrate(matching, 'paused:0:0:100');
+  osds = [];
+  getMaster().slider.value = 0.4;
+  expectLevels([0.4, 0.2, 0.5, 0.4], 'With the other display paused');
+  expect(osds.join() === '0: 0.20', `With a paused display, the OSD shows ${osds.join()}`);
+}
+
+async function keepsTheCalibration() {
+  await calibrate(other, 'manual:5:35:50');
+  await setEnabled(false);
+  service.calls = [];
+  await setEnabled(true);
+  await waitForRefresh();
+  const calibrations = (await getTargets()).map(({ calibration }) => calibration);
+  expect(
+    calibrations.join(' ') === 'reported,100,0,100 manual,50,5,35',
+    `After a restart, the calibrations are ${calibrations.join(' ')}`,
   );
-  Scripting.defineScriptEvent(
-    'writesCoalesced',
-    'Slider moves write serially, spaced, ending at the latest value',
+  const [stored] = settings.get_strv(CALIBRATIONS_KEY);
+  expect(/^[0-9a-f]{64}:/u.test(stored), `The stored calibration tells the monitor: ${stored}`);
+}
+
+async function savesFromThePreferences() {
+  service.connected.push(createDisplay(4, 'HOTPLUG-24'));
+  service.detected = [...service.connected];
+  await refresh();
+  service.calls = [];
+
+  const { path } = Main.extensionManager.lookup(EXTENSION_UUID);
+  const fixture = Gio.File.new_for_uri(import.meta.url)
+    .get_parent()
+    .resolve_relative_path('fixtures/brightnessPreferences.js');
+  const page = Gio.File.new_for_path(`${path}/preferences/brightnessCalibration.js`).get_uri();
+  const output = await runGtkScript(fixture, [page]);
+  expect(output.includes('GTK_CALIBRATION_PASS'), `The preferences failed: ${output}`);
+
+  const calibrations = (await getTargets()).map(({ calibration }) => calibration);
+  expect(
+    calibrations.join(' ') === 'reported,100,0,100 manual,50,5,35 paused,50,0,50',
+    `After the preferences, the calibrations are ${calibrations.join(' ')}`,
   );
-  Scripting.defineScriptEvent(
-    'osdTargetsMatchedMonitor',
-    'Moving a slider shows the OSD on its own monitor only',
-  );
-  Scripting.defineScriptEvent(
-    'externalChangeShown',
-    'Brightness changed by another client updates the slider',
-  );
-  Scripting.defineScriptEvent(
-    'hotplugRedetects',
-    'A monitor change runs a new detection and adds the new display',
-  );
-  Scripting.defineScriptEvent(
-    'vanishDoesNotRespawn',
-    'Losing the service removes sliders without calling it',
-  );
-  Scripting.defineScriptEvent(
-    'disableReleasesUi',
-    'Disabling the module removes sliders and their menus',
-  );
-  Scripting.defineScriptEvent(
-    'startsServiceOnce',
-    'Only the first listing after enable may start the service',
-  );
-  Scripting.defineScriptEvent(
-    'calibrationPersists',
-    'Calibration profiles survive a module restart and can be reset',
+  expectCalls([], 'After the preferences');
+}
+
+async function leavesNothingBehind(before) {
+  const { menu } = getMaster();
+  const sliders = walk(menu.actor).filter((actor) => actor instanceof QuickSlider);
+  const menus = [menu, ...sliders.map((slider) => slider.menu)];
+  let destroyed = 0;
+  for (const each of menus) each.connect('destroy', () => destroyed++);
+
+  await setEnabled(false);
+  expect(!getMaster(), 'The sliders stay in Quick Settings');
+  expect(menus.length === 4 && destroyed === 4, `${destroyed} of ${menus.length} menus go away`);
+  const { length } = quickSettings._overlay.get_children();
+  expect(length === before, `${length - before} menus stay in Quick Settings`);
+  expect(nativeItem.visible, 'The slider of GNOME does not return');
+  await getTargets().then(
+    () => expect(false, 'The preferences still get displays'),
+    () => {},
   );
 }
 
 export async function run() {
   await waitForExtension(EXTENSION_UUID);
-  const settings = getAuroraSettings();
-  const originalEnabled = settings.get_boolean('module-external-brightness');
-  settings.reset('external-brightness-calibrations');
-  const nativeScale = new NativeScale();
-  let nativeScales = [nativeScale];
-  const manager = Main.brightnessManager;
-  Object.defineProperty(manager, 'scales', { configurable: true, get: () => nativeScales });
-  Object.defineProperty(manager, 'globalScale', {
-    configurable: true,
-    get: () => nativeScales[0] || null,
+  nativeItem = await waitForFrame(
+    () => Main.panel.statusArea.quickSettings._brightness?.quickSettingsItems[0],
+    'the brightness slider of the Shell',
+  );
+  const { brightnessManager, osdWindowManager } = Main;
+  Object.defineProperties(brightnessManager, {
+    scales: { configurable: true, get: () => [nativeScale].filter(Boolean) },
+    globalScale: { configurable: true, get: () => nativeScale },
   });
-  manager.emit('changed');
-  const nativeSlider = Main.panel.statusArea.quickSettings._brightness.quickSettingsItems[0];
-  const nativeVisibleBefore = nativeSlider.visible;
-  const monitorManager = global.backend.get_monitor_manager();
-
-  const monitor = monitorManager.get_monitors()[0];
-  if (!monitor) throw new Error('The test needs at least one monitor');
-  if (monitor.get_display_name() === monitor.get_product())
-    throw new Error(
-      'This session cannot tell a Settings name from an EDID model; name matching would be unproven',
-    );
-
-  const matched = {
-    number: 1,
-    vendor: monitor.get_vendor(),
-    model: monitor.get_product(),
-    serial: monitor.get_serial(),
-    productCode: 0,
-    edid: 'EDID-MATCHED',
-    binarySerial: 0,
-    brightness: 40,
-    max: 100,
-    readable: true,
+  const { show } = osdWindowManager;
+  osdWindowManager.show = function (icon, label, levels) {
+    osds.push(Object.entries(levels).map(([index, { level }]) => `${index}: ${level.toFixed(2)}`));
+    return show.call(this, icon, label, levels);
   };
-  const unmatched = {
-    number: 2,
-    vendor: 'TST',
-    model: 'TEST-27',
-    serial: 'S27',
-    productCode: 0x27,
-    edid: 'EDID-UNMATCHED',
-    binarySerial: 27,
-    brightness: 10,
-    max: 50,
-    readable: true,
-  };
-  const unreadable = {
-    ...unmatched,
-    number: 3,
-    model: 'NO-DDC',
-    serial: 'S0',
-    edid: 'EDID-UNREADABLE',
-    readable: false,
-  };
-  const hotplugged = {
-    ...unmatched,
-    number: 4,
-    model: 'HOTPLUG-24',
-    serial: 'S24',
-    edid: 'EDID-HOTPLUG',
-    brightness: 5,
+  const { call } = Gio.DBusConnection.prototype;
+  Gio.DBusConnection.prototype.call = function (...args) {
+    const [name, , , method, , , flags] = args;
+    if (name === BUS_NAME && !(flags & Gio.DBusCallFlags.NO_AUTO_START)) startingCalls.push(method);
+    return call.apply(this, args);
   };
 
-  const overlay = quickSettingsMenu()._overlay;
-  const overlayChildrenBefore = overlay.get_n_children();
-  const osdCalls = [];
-  const originalShowOsd = Main.osdWindowManager.show;
-  Main.osdWindowManager.show = function (icon, label, levels) {
-    osdCalls.push(Object.keys(levels).map(Number));
-    return originalShowOsd.call(this, icon, label, levels);
-  };
-
-  // Records the module's calls to the service, which go through the promisified
-  // DBusConnection.call, to check which ones were allowed to start it through D-Bus activation.
-  const serviceCalls = [];
-  const originalCall = Gio.DBusConnection.prototype.call;
-  Gio.DBusConnection.prototype.call = function (
-    busName,
-    objectPath,
-    interfaceName,
-    method,
-    parameters,
-    replyType,
-    flags,
-    ...rest
-  ) {
-    if (busName === BUS_NAME) serviceCalls.push({ method, flags });
-    return originalCall.call(
-      this,
-      busName,
-      objectPath,
-      interfaceName,
-      method,
-      parameters,
-      replyType,
-      flags,
-      ...rest,
-    );
-  };
-  const originalGetMonitors = monitorManager.get_monitors;
-
-  const service = new FakeDdcutilService([matched, unmatched, unreadable]);
-  const calibrationSubscription = Gio.DBus.session.signal_subscribe(
+  const subscription = Gio.DBus.session.signal_subscribe(
     'org.gnome.Shell',
-    CALIBRATION_INTERFACE,
+    TARGETS_INTERFACE,
     'Changed',
-    CALIBRATION_PATH,
+    TARGETS_PATH,
     null,
     Gio.DBusSignalFlags.NONE,
-    () => {
-      calibrationTargets()
-        .then((targets) => {
-          calibrationState = targets;
-          calibrationEvents.emit('calibration-changed');
-        })
-        .catch(() => {
-          calibrationState = [];
-        });
-    },
+    () => announcements++,
   );
+
+  const [monitor] = monitorManager.get_monitors();
   try {
-    await service.own();
-
-    settings.set_boolean('module-external-brightness', true);
-    await waitForModuleState(settings, 'module-external-brightness', 'external-brightness', true);
-    await waitForSliderCount(2, 'a slider for each readable display');
-
-    const [matchedSlider, unmatchedSlider] = brightnessSliders();
-    if (sliderLabel(matchedSlider) !== monitor.get_display_name())
-      throw new Error(
-        `Matched slider is named "${sliderLabel(matchedSlider)}", not "${monitor.get_display_name()}"`,
-      );
-    if (sliderLabel(unmatchedSlider) !== 'TEST-27')
-      throw new Error(
-        `Unmatched slider is named "${sliderLabel(unmatchedSlider)}", not its EDID model`,
-      );
-    if (
-      Math.abs(matchedSlider.slider.value - 0.4) > 0.001 ||
-      Math.abs(unmatchedSlider.slider.value - 0.2) > 0.001
-    )
-      throw new Error('Sliders do not show the brightness read from the displays');
-    assertSlidersFollowGnomeSliders();
-    if (
-      masterSlider()
-        .menu._getMenuItems()
-        .some((item) => item.label && /Calibrat|configur/iu.test(item.label.text))
-    )
-      throw new Error('Calibration actions remain in Quick Settings');
-    if (Math.abs(masterSlider().slider.value - 0.8) > 0.001)
-      throw new Error('The unified master does not show the highest brightness');
-    if (nativeSlider.visible) throw new Error('The native brightness slider was not replaced');
-    if (allBrightnessSliders().length !== 3)
-      throw new Error('The internal display is missing from the unified submenu');
-    const screenshotPath = GLib.getenv('AURORA_BRIGHTNESS_SCREENSHOT');
-    if (screenshotPath) quickSettingsMenu().open();
-    masterSlider()._menuButton.emit('clicked', 1);
-    if (!masterSlider().menu.isOpen) throw new Error('The arrow did not open the monitor menu');
-    if (screenshotPath) await captureBrightnessUi(screenshotPath);
-    masterSlider().menu.close();
-    Scripting.scriptEvent('slidersMatchDisplays');
-
-    for (const position of [0.5, 0.6, 0.7, 0.8, 0.9]) matchedSlider.slider.value = position;
-    await waitForCondition({
-      evaluate: () => service.writes.some(({ value }) => value === 90),
-      signals: [[service.events, 'vcp-set']],
-      description: 'the latest slider position to reach the display',
-    });
-    await waitForTiming(
-      400,
-      'negative check: no write may follow the latest value after the write spacing delay',
-    );
-
-    const writtenValues = service.writes.map(({ value }) => value);
-    if (writtenValues.length !== 2 || writtenValues[0] !== 50 || writtenValues[1] !== 90)
-      throw new Error(
-        `Slider moves were not coalesced to the first and latest value: ${JSON.stringify(writtenValues)}`,
-      );
-    const gap = service.writes[1].time - service.writes[0].time;
-    if (gap < MIN_WRITE_GAP_MS)
-      throw new Error(`Consecutive writes were only ${gap.toFixed(0)} ms apart`);
-    if (
-      service.writes.some(
-        ({ edid, code, context }) =>
-          edid !== matched.edid || code !== BRIGHTNESS || context !== AURORA_CONTEXT,
-      )
-    )
-      throw new Error(`Unexpected brightness write: ${JSON.stringify(service.writes)}`);
-    Scripting.scriptEvent('writesCoalesced');
-
-    const matchedMonitorIndex = monitorManager.get_monitor_for_connector(monitor.get_connector());
-    if (
-      osdCalls.length === 0 ||
-      osdCalls.some((indices) => indices.length !== 1 || indices[0] !== matchedMonitorIndex)
-    )
-      throw new Error(
-        `OSD was shown on ${JSON.stringify(osdCalls)}, expected only monitor ${matchedMonitorIndex}`,
-      );
-    osdCalls.length = 0;
-    unmatchedSlider.slider.value = 0.3;
-    await waitForCondition({
-      evaluate: () => service.writes.some(({ edid }) => edid === unmatched.edid),
-      signals: [[service.events, 'vcp-set']],
-      description: 'the unmatched display to receive its write',
-    });
-    if (osdCalls.length !== 0)
-      throw new Error('OSD was shown for a display without a matching monitor');
-    Scripting.scriptEvent('osdTargetsMatchedMonitor');
-
-    service.emitBrightnessChange(unmatched, 25);
-    await waitForCondition({
-      evaluate: () => Math.abs(unmatchedSlider.slider.value - 0.5) < 0.001,
-      signals: [[unmatchedSlider.slider, 'notify::value']],
-      description: 'the slider to follow a change made by another client',
-    });
-    if (service.writes.filter(({ edid }) => edid === unmatched.edid).length !== 1)
-      throw new Error('Showing an external change wrote brightness back to the display');
-    Scripting.scriptEvent('externalChangeShown');
-
-    unmatchedSlider.slider.emit('drag-begin');
-    service.emitBrightnessChange(unmatched, 20);
-    await waitForTiming(
-      200,
-      'negative check: external changes stay deferred while a drag is in progress',
-    );
-    if (Math.abs(unmatchedSlider.slider.value - 0.5) > 0.001)
-      throw new Error('An external update moved the slider during a drag');
-    unmatchedSlider.slider.emit('drag-end');
-    if (Math.abs(masterSlider().slider.value - 0.9) > 0.001)
-      throw new Error('The master remained stale after a deferred drag update');
-
-    const writesBeforeMaster = service.writes.length;
-    osdCalls.length = 0;
-    masterSlider().slider.value = 0.6;
-    // Each OSD call hides the OSD on the monitors it leaves out, so the master needs exactly one.
-    if (osdCalls.length !== 1 || !osdCalls[0].includes(matchedMonitorIndex))
-      throw new Error(`The master showed the OSD as ${JSON.stringify(osdCalls)}`);
-    await waitForCondition({
-      // From 90% to 60%: every display drops by the same 30 points (90/40/80 -> 60/10/50).
-      evaluate: () => matched.brightness === 60 && unmatched.brightness === 5,
-      signals: [[service.events, 'vcp-set']],
-      description: 'the master to move every external display by the same difference',
-    });
-    if (service.writes.length !== writesBeforeMaster + 2)
-      throw new Error('The master wrote to an unexpected display');
-    if (
-      Math.abs(matchedSlider.slider.value - 0.6) > 0.001 ||
-      Math.abs(unmatchedSlider.slider.value - 0.1) > 0.001
-    )
-      throw new Error('Individual sliders did not follow the master');
-    if (Math.abs(nativeScale.value - 0.5) > 0.001)
-      throw new Error('The internal display did not move by the master difference');
-    const internalSlider = allBrightnessSliders().find(
-      (slider) => sliderLabel(slider) === 'Built-in Display',
-    );
-    internalSlider.slider.value = 0.7;
-    if (Math.abs(nativeScale.value - 0.7) > 0.001 || matched.brightness !== 60)
-      throw new Error('The internal display cannot be adjusted independently');
-
-    masterSlider().slider.value = 0;
-    await waitForCondition({
-      evaluate: () => matched.brightness === 0 && unmatched.brightness === 0,
-      signals: [[service.events, 'vcp-set']],
-      description: 'the combined master to lower every display to zero',
-    });
-    if (nativeScale.value !== 0) throw new Error('The built-in display did not reach zero');
-    // Regression: after zero, 100% on the master left the built-in display at its old ratio.
-    masterSlider().slider.value = 1;
-    await waitForCondition({
-      evaluate: () => matched.brightness === 100 && unmatched.brightness === 50,
-      signals: [[service.events, 'vcp-set']],
-      description: 'the master at 100% to raise every display to its maximum',
-    });
-    if (nativeScale.value !== 1) throw new Error('The built-in display stayed below 100%');
-    masterSlider().slider.value = 0.26;
-    await waitForCondition({
-      evaluate: () => matched.brightness === 26 && unmatched.brightness === 13,
-      signals: [[service.events, 'vcp-set']],
-      description: 'the master to lower every display by the same difference from 100%',
-    });
-    if (Math.abs(nativeScale.value - 0.26) > 0.001)
-      throw new Error('The built-in display did not move by the master difference');
-
-    await waitForTiming(
-      400,
-      'delay: allow the final serialized write to finish before calibration',
-    );
-    const writesBeforeCalibration = service.writes.length;
-    const calibration = await calibrationTarget('TEST-27');
-    await saveCalibration(settings, calibration, 'manual', 5, 35);
-    await waitForCondition({
-      evaluate: () => Math.abs(unmatchedSlider.slider.value - 8 / 30) < 0.001,
-      signals: [[unmatchedSlider.slider, 'notify::value']],
-      description: 'the calibrated slider to normalize its observed raw value',
-    });
-    if (service.writes.length !== writesBeforeCalibration)
-      throw new Error('Applying calibration wrote to the monitor');
-    unmatchedSlider.slider.value = 1;
-    await waitForCondition({
-      evaluate: () => unmatched.brightness === 35,
-      signals: [[service.events, 'vcp-set']],
-      description: 'the calibrated individual slider to respect the manual maximum',
-    });
-    masterSlider().slider.value = 0.2;
-    await waitForCondition({
-      evaluate: () => unmatched.brightness === 11,
-      signals: [[service.events, 'vcp-set']],
-      description: 'the master to use the calibrated range',
-    });
-    if (
-      service.writes
-        .slice(writesBeforeCalibration)
-        .some(({ edid, value }) => edid === unmatched.edid && (value < 5 || value > 35))
-    )
-      throw new Error('A calibrated write escaped the approved range');
-
-    const maximumChange = await calibrationTarget('TEST-27');
-    service.holdRead = true;
-    await saveCalibration(settings, maximumChange, 'manual', 6, 35);
-    await waitForCondition({
-      evaluate: () => service.pendingRead !== null,
-      signals: [[service.events, 'read-called']],
-      description: 'the post-apply brightness read to remain in flight',
-    });
-    unmatchedSlider.slider.value = 0.8;
-    unmatched.max = 60;
-    service.releaseRead(60);
-    await waitForCondition({
-      evaluate: () => !unmatchedSlider.slider.reactive,
-      signals: [[unmatchedSlider.slider, 'notify::reactive']],
-      description: 'a maximum change discovered by post-apply readback to suspend calibration',
-    });
-    unmatched.max = 50;
-
-    // A hotplug is a change in the set of connectors; other monitor changes only re-list.
-    const listCallsBeforeRelist = service.calls.ListDetected;
-    const detectCallsBeforeRelist = service.calls.Detect;
-    Main.layoutManager.emit('monitors-changed');
-    await waitForCondition({
-      evaluate: () => service.calls.ListDetected > listCallsBeforeRelist,
-      signals: [[service.events, 'detection-called']],
-      description: 'a monitor change without a new connector to re-list displays',
-    });
-    if (service.calls.Detect !== detectCallsBeforeRelist)
-      throw new Error('A monitor change without a new connector ran a full DDC detection');
-    await waitForSliderCount(2, 'the re-listing to finish');
-    if (!unmatchedSlider.slider.reactive)
-      throw new Error('The stored range did not return once the monitor reported its maximum');
-    const restored = await calibrationTarget('TEST-27');
-    if (restored.mode !== 'manual' || restored.min !== 6 || restored.max !== 35)
-      throw new Error(`The stored calibration was not restored: ${JSON.stringify(restored)}`);
-    unmatchedSlider.slider.value = 0.95;
-    await waitForCondition({
-      evaluate: () => unmatched.brightness === 34,
-      signals: [[service.events, 'vcp-set']],
-      description: 'the restored calibration to map the slider into the stored range',
-    });
-
-    // GNOME only controls the backlight of an active monitor, so a backlight on an inactive one
-    // must not hide that display's DDC/CI slider.
-    let backlightMonitorActive = false;
-    const backlightMonitor = {
-      get_vendor: () => unmatched.vendor,
-      get_product: () => unmatched.model,
-      get_serial: () => unmatched.serial,
-      get_display_name: () => 'TEST-27',
-      get_connector: () => 'eDP-99',
-      get_backlight: () => ({}),
-      is_active: () => backlightMonitorActive,
-    };
-    monitorManager.get_monitors = () => [
-      ...originalGetMonitors.call(monitorManager),
-      backlightMonitor,
-    ];
-    const detectCallsBeforeBacklight = service.calls.Detect;
-    Main.layoutManager.emit('monitors-changed');
-    await waitForCondition({
-      evaluate: () => service.calls.Detect > detectCallsBeforeBacklight,
-      signals: [[service.events, 'detection-called']],
-      description: 'the backlight monitor to be detected',
-    });
-    await waitForSliderCount(2, 'an inactive backlight to leave the DDC/CI slider in place');
-    backlightMonitorActive = true;
-    const listCallsBeforeActive = service.calls.ListDetected;
-    Main.layoutManager.emit('monitors-changed');
-    await waitForCondition({
-      evaluate: () => service.calls.ListDetected > listCallsBeforeActive,
-      signals: [[service.events, 'detection-called']],
-      description: 'the activated backlight monitor to be re-listed',
-    });
-    await waitForSliderCount(1, 'an active backlight to leave the display to GNOME');
-    monitorManager.get_monitors = originalGetMonitors;
-    const detectCallsBeforeRemoval = service.calls.Detect;
-    Main.layoutManager.emit('monitors-changed');
-    await waitForCondition({
-      evaluate: () => service.calls.Detect > detectCallsBeforeRemoval,
-      signals: [[service.events, 'detection-called']],
-      description: 'the backlight monitor removal to be detected',
-    });
-    await waitForSliderCount(2, 'the display to get its DDC/CI slider back');
-
-    service.connected = [matched, unmatched, unreadable, hotplugged];
-    const hotplugMonitor = {
-      get_vendor: () => hotplugged.vendor,
-      get_product: () => 'Unrelated product',
-      get_serial: () => 'Unrelated serial',
-      get_display_name: () => 'Hotplugged monitor',
-      get_connector: () => 'DP-99',
-      get_backlight: () => null,
-      is_active: () => true,
-    };
-    monitorManager.get_monitors = () => [
-      ...originalGetMonitors.call(monitorManager),
-      hotplugMonitor,
-    ];
-    const detectCallsBefore = service.calls.Detect;
-    Main.layoutManager.emit('monitors-changed');
-    await waitForSliderCount(3, 'the hotplugged display to get a slider');
-    if (service.calls.Detect === detectCallsBefore)
-      throw new Error('A monitor change did not run a new detection');
-    if (sliderLabel(brightnessSliders()[2]) !== 'HOTPLUG-24')
-      throw new Error('The hotplugged display has the wrong slider');
-    if (brightnessSliders()[0] !== matchedSlider)
-      throw new Error('A refresh replaced the slider of a display that stayed');
-    Scripting.scriptEvent('hotplugRedetects');
-
-    const twinA = { ...unmatched, number: 5, edid: 'EDID-TWINS', model: 'TWIN', brightness: 10 };
-    const twinB = { ...twinA, number: 6, brightness: 20 };
-    service.connected.push(twinA, twinB);
-    service.detected = [...service.connected];
-    Main.layoutManager.emit('monitors-changed');
-    await waitForSliderCount(5, 'both identical-EDID displays to have individual controls');
-    const twins = brightnessSliders().filter((slider) => sliderLabel(slider).startsWith('TWIN'));
-    twins[0].slider.value = 0.8;
-    await waitForCondition({
-      evaluate: () => twinA.brightness === 40,
-      signals: [[service.events, 'vcp-set']],
-      description: 'a shared-EDID display to be selected by display number',
-    });
-    if (twinB.brightness !== 20) throw new Error('Adjusting one twin changed the other');
-
-    await waitForTiming(250, 'delay: finish prior writes before holding a hardware reply');
-    service.holdWrite = true;
-    const heldWritesBefore = service.writes.length;
-    matchedSlider.slider.value = 0.25;
-    await waitForCondition({
-      evaluate: () => service.pendingWrite !== null,
-      signals: [[service.events, 'vcp-set']],
-      description: 'the first hardware write reply to remain in flight',
-    });
-    matchedSlider.slider.value = 0.35;
-    matched.max = 60;
-    Main.layoutManager.emit('monitors-changed');
-    await waitForSliderCount(5, 'discovery with a held write to finish');
-    const newMaximum = await calibrationTarget(monitor.get_display_name());
-    if (newMaximum.reportedMax !== 60 || newMaximum.mode !== 'reported')
-      throw new Error('A busy queue hid the newly reported maximum');
-    if (!matchedSlider.slider.reactive)
-      throw new Error('An uncalibrated display did not adopt its newly reported maximum');
-    matched.max = 0;
-    Main.layoutManager.emit('monitors-changed');
-    await waitForSliderCount(5, 'a zero reported maximum to be processed');
-    const zeroMaximum = await calibrationTarget(monitor.get_display_name());
-    if (zeroMaximum.reportedMax !== 0)
-      throw new Error('A zero maximum was discarded while a write was in flight');
-    await saveCalibration(settings, zeroMaximum, 'paused');
-    service.releaseWrite();
-    await waitForTiming(
-      300,
-      'negative check: topology invalidation must discard a genuinely queued write',
-    );
-    if (service.writes.length !== heldWritesBefore + 1)
-      throw new Error('A queued hardware value survived calibration invalidation');
-    matched.max = 100;
-
-    const twinCalibration = await calibrationTarget('TWIN (1)');
-    await saveCalibration(settings, twinCalibration, 'manual', 5, 35);
-    service.holdListing = true;
-    Main.layoutManager.emit('monitors-changed');
-    await waitForCondition({
-      evaluate: () => service.pendingListing !== null,
-      signals: [[service.events, 'detection-called']],
-      description: 'the new enumeration to remain in flight',
-    });
-    const twinWrites = service.writes.length;
-    twins[0].slider.value = 0.9;
-    [twinA.number, twinB.number] = [twinB.number, twinA.number];
-    service.releaseListing();
-    await waitForSliderCount(5, 'enumeration of the renumbered twins to finish');
-    if (service.writes.length !== twinWrites)
-      throw new Error('A request made during enumeration reached a renumbered identical display');
-    const twinTargets = (await calibrationTargets()).filter(({ name }) => name.startsWith('TWIN'));
-    if (
-      twinTargets.length !== 2 ||
-      twinTargets.some(({ mode, min, max }) => mode !== 'manual' || min !== 5 || max !== 35)
-    )
-      throw new Error(
-        `Identical displays do not share their model's profile: ${JSON.stringify(twinTargets)}`,
-      );
-
-    nativeScales = [];
-    manager.emit('changed');
-    if (allBrightnessSliders().length !== 5 || nativeSlider.visible)
-      throw new Error('Removing the internal display left a stale brightness control');
-    const reconnectedNativeScale = new NativeScale({ value: 0.8 });
-    nativeScales = [reconnectedNativeScale];
-    manager.emit('changed');
-    if (allBrightnessSliders().length !== 6 || nativeSlider.visible)
-      throw new Error('Reconnecting the internal display duplicated the brightness control');
-
-    service.unown();
-    await waitForSliderCount(0, 'sliders to disappear when the service leaves the bus');
-    if (nativeSlider.visible !== nativeVisibleBefore)
-      throw new Error('Losing the service did not restore native brightness');
-    nativeSlider.slider.value = 0.55;
-    if (Math.abs(reconnectedNativeScale.value - 0.55) > 0.001)
-      throw new Error('The restored native master is not bound to the reconnected display');
-    const nativeSection = nativeSlider._monitorBrightnessSection;
-    const nativeRow = nativeSection._getMenuItems()[1];
-    const nativeIndividual = nativeRow
-      .get_children()
-      .find((child) => child.has_style_class_name('slider-bin'))
-      .get_child();
-    nativeIndividual.value = 0.65;
-    if (Math.abs(reconnectedNativeScale.value - 0.65) > 0.001)
-      throw new Error('The restored native submenu is not bound to the reconnected display');
-    const serviceCallsAfterVanish = serviceCalls.length;
-    await waitForTiming(
-      1000,
-      'negative check: no service call may follow the vanish within the refresh delay',
-    );
-    if (serviceCalls.length !== serviceCallsAfterVanish)
-      throw new Error(
-        `The module called the service after it left the bus: ${JSON.stringify(serviceCalls.slice(serviceCallsAfterVanish))}`,
-      );
-    Scripting.scriptEvent('vanishDoesNotRespawn');
-
-    service.listDetectedMissing = true;
-    const detectCallsBeforeReturn = service.calls.Detect;
-    await service.own();
-    await waitForSliderCount(5, 'sliders to return when the service comes back');
-    if (service.calls.Detect === detectCallsBeforeReturn)
-      throw new Error('A service without ListDetected did not fall back to Detect');
-    service.listDetectedMissing = false;
-    const writesBeforePreferences = service.writes.length;
-    const fixture = Gio.File.new_for_uri(import.meta.url)
-      .get_parent()
-      .get_child('fixtures')
-      .get_child('brightnessPreferences.js')
-      .get_path();
-    const extensionPath = Main.extensionManager.lookup(EXTENSION_UUID).path;
-    const launcher = new Gio.SubprocessLauncher({
-      flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
-    });
-    launcher.setenv('GDK_BACKEND', 'wayland', true);
-    // Libadwaita reads settings through xdg-desktop-portal, which GDK_DEBUG=no-portals does not
-    // cover. A portal backend that never answers stalls the window for the 25 s D-Bus timeout.
-    launcher.setenv('ADW_DISABLE_PORTAL', '1', true);
-    // The preferences save profiles to the extension's own schema, as the Shell reads them.
-    launcher.setenv(
-      'GSETTINGS_SCHEMA_DIR',
-      [`${extensionPath}/schemas`, GLib.getenv('GSETTINGS_SCHEMA_DIR')].filter(Boolean).join(':'),
-      true,
-    );
-    const preferences = launcher.spawnv([
-      'gjs',
-      '-m',
-      fixture,
-      Gio.File.new_for_path(`${extensionPath}/preferences/brightnessCalibration.js`).get_uri(),
-    ]);
-    const [stdout, stderr] = await new Promise((resolve, reject) => {
-      preferences.communicate_utf8_async(null, null, (_source, result) => {
+    await runScenarios(
+      [
+        listsEveryDisplay,
+        movesEveryDisplayAtOnce,
+        movesOneDisplay,
+        waitsForTheEndOfADrag,
+        returnsToTheTruthWhileDetecting,
+        detectsNewMonitors,
+        leavesBacklightsToGnome,
+        tellsEqualDisplaysApart,
+        followsTheScalesOfGnome,
+        givesWayWithoutTheService,
+        staysInTheStoredRange,
+        keepsTheCalibration,
+        savesFromThePreferences,
+        leavesNothingBehind,
+      ],
+      async (scenario) => {
+        matching = createDisplay(1, monitor.get_product(), {
+          name: monitor.get_display_name(),
+          vendor: monitor.get_vendor(),
+          serial: monitor.get_serial(),
+          brightness: 40,
+          max: 100,
+        });
+        other = createDisplay(2, 'TEST-27');
+        const unreadable = createDisplay(3, 'NO-DDC', { isReadable: false });
+        service = new FakeDdcutilService([matching, other, unreadable]);
+        service.detected = [...service.connected];
+        startingCalls = [];
+        setNativeScale(new NativeScale());
+        const menusBefore = quickSettings._overlay.get_n_children();
+        await service.own();
+        await setEnabled(true);
         try {
-          const [, out, err] = preferences.communicate_utf8_finish(result);
-          resolve([out, err]);
-        } catch (error) {
-          reject(error);
+          await waitForRefresh();
+          expectCalls(['ListDetected'], 'At first');
+          expect(startingCalls.join() === 'ListDetected', `These start it: ${startingCalls}`);
+          osds = [];
+          await scenario(menusBefore);
+        } finally {
+          await setEnabled(false);
+          service.destroy();
+          settings.reset(CALIBRATIONS_KEY);
         }
-      });
-    });
-    if (!preferences.get_successful() || !stdout.includes('GTK_CALIBRATION_PASS'))
-      throw new Error(
-        `GTK preferences integration failed (${preferences.get_if_exited() ? `exit ${preferences.get_exit_status()}` : `signal ${preferences.get_term_sig()}`}): ${stdout}\n${stderr}`,
-      );
-    if (service.writes.length !== writesBeforePreferences)
-      throw new Error('Saving calibration in GTK preferences wrote brightness');
-    const configuredFromPreferences = await calibrationTarget('TEST-27');
-    if (
-      configuredFromPreferences.mode !== 'manual' ||
-      configuredFromPreferences.min !== 5 ||
-      configuredFromPreferences.max !== 35
-    )
-      throw new Error('The preferences profile did not reach the correct session target');
-    settings.set_boolean('module-external-brightness', false);
-    await waitForModuleState(settings, 'module-external-brightness', 'external-brightness', false);
-    if (brightnessSliders().length !== 0)
-      throw new Error('Disabling the module left brightness sliders behind');
-    if (nativeSlider.visible !== nativeVisibleBefore)
-      throw new Error('Disabling the module did not restore native brightness');
-    if (overlay.get_n_children() !== overlayChildrenBefore)
-      throw new Error('Disabling the module left slider menus in the Quick Settings overlay');
-    Scripting.scriptEvent('disableReleasesUi');
-
-    const startingCalls = serviceCalls.filter(
-      ({ flags }) => !(flags & Gio.DBusCallFlags.NO_AUTO_START),
+      },
     );
-    if (
-      startingCalls.length !== 1 ||
-      serviceCalls[0] !== startingCalls[0] ||
-      !startingCalls[0].method.endsWith('Detected')
-    )
-      throw new Error(
-        `Expected only the first listing to allow service activation: ${JSON.stringify(startingCalls)}`,
-      );
-    Scripting.scriptEvent('startsServiceOnce');
-
-    // Re-enabling stands in for a reboot: nothing but GSettings carries the profile over.
-    if (
-      !settings
-        .get_strv('external-brightness-calibrations')
-        .some((entry) => entry.startsWith(modelId(unmatched)))
-    )
-      throw new Error('The calibration was not stored');
-    if (
-      settings.get_strv('external-brightness-calibrations').some((entry) => entry.includes('EDID'))
-    )
-      throw new Error('The stored calibration contains a raw EDID');
-    settings.set_boolean('module-external-brightness', true);
-    await waitForModuleState(settings, 'module-external-brightness', 'external-brightness', true);
-    await waitForSliderCount(5, 'displays to return after the module restarts');
-    const persisted = await calibrationTarget('TEST-27');
-    if (persisted.mode !== 'manual' || persisted.min !== 5 || persisted.max !== 35)
-      throw new Error(`The calibration did not survive a restart: ${JSON.stringify(persisted)}`);
-    const pausedMatched = await calibrationTarget(monitor.get_display_name());
-    if (pausedMatched.mode !== 'paused') throw new Error('A paused display did not stay paused');
-    await saveCalibration(settings, pausedMatched, 'reported');
-    const resetMatched = await calibrationTarget(monitor.get_display_name());
-    if (resetMatched.mode !== 'reported')
-      throw new Error('Using the reported range did not clear the stored pause');
-    if (
-      settings
-        .get_strv('external-brightness-calibrations')
-        .some((entry) => entry.startsWith(modelId(matched)))
-    )
-      throw new Error('Using the reported range left the profile stored');
-    settings.set_boolean('module-external-brightness', false);
-    await waitForModuleState(settings, 'module-external-brightness', 'external-brightness', false);
-    Scripting.scriptEvent('calibrationPersists');
   } finally {
-    settings.reset('external-brightness-calibrations');
-    Gio.DBus.session.signal_unsubscribe(calibrationSubscription);
-    delete manager.scales;
-    delete manager.globalScale;
-    manager.emit('changed');
-    Gio.DBusConnection.prototype.call = originalCall;
-    monitorManager.get_monitors = originalGetMonitors;
-    Main.osdWindowManager.show = originalShowOsd;
-    settings.set_boolean('module-external-brightness', originalEnabled);
-    service.destroy();
-    await Scripting.waitLeisure();
+    Gio.DBus.session.signal_unsubscribe(subscription);
+    delete brightnessManager.scales;
+    delete brightnessManager.globalScale;
+    osdWindowManager.show = show;
+    Gio.DBusConnection.prototype.call = call;
   }
-}
-
-let _slidersMatchDisplays = false;
-let _writesCoalesced = false;
-let _osdTargetsMatchedMonitor = false;
-let _externalChangeShown = false;
-let _hotplugRedetects = false;
-let _vanishDoesNotRespawn = false;
-let _disableReleasesUi = false;
-let _startsServiceOnce = false;
-let _calibrationPersists = false;
-
-export function script_slidersMatchDisplays() {
-  _slidersMatchDisplays = true;
-}
-
-export function script_writesCoalesced() {
-  _writesCoalesced = true;
-}
-
-export function script_osdTargetsMatchedMonitor() {
-  _osdTargetsMatchedMonitor = true;
-}
-
-export function script_externalChangeShown() {
-  _externalChangeShown = true;
-}
-
-export function script_hotplugRedetects() {
-  _hotplugRedetects = true;
-}
-
-export function script_vanishDoesNotRespawn() {
-  _vanishDoesNotRespawn = true;
-}
-
-export function script_disableReleasesUi() {
-  _disableReleasesUi = true;
-}
-
-export function script_startsServiceOnce() {
-  _startsServiceOnce = true;
-}
-
-export function script_calibrationPersists() {
-  _calibrationPersists = true;
-}
-
-export function finish() {
-  if (!_slidersMatchDisplays) throw new Error('Sliders were not verified against the displays');
-  if (!_writesCoalesced)
-    throw new Error('Brightness write coalescing and spacing were not verified');
-  if (!_osdTargetsMatchedMonitor) throw new Error('OSD targeting was not verified');
-  if (!_externalChangeShown) throw new Error('External brightness changes were not verified');
-  if (!_hotplugRedetects) throw new Error('Hotplug redetection was not verified');
-  if (!_vanishDoesNotRespawn) throw new Error('Service disappearance was not verified');
-  if (!_disableReleasesUi) throw new Error('Module disable cleanup was not verified');
-  if (!_startsServiceOnce) throw new Error('Service activation policy was not verified');
-  if (!_calibrationPersists) throw new Error('Calibration persistence was not verified');
 }

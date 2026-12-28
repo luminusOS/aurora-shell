@@ -1,49 +1,25 @@
 import Gio from 'gi://Gio';
-import GLib from 'gi://GLib';
+
+import { exportObject } from '~/core/exportObject.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import {
   BRIGHTNESS_CALIBRATION_PATH,
-  BRIGHTNESS_CALIBRATION_TARGETS_TYPE,
   BRIGHTNESS_CALIBRATION_XML,
-  type BrightnessCalibrationTarget,
   type BrightnessCalibrationTargetTuple,
 } from '~/shared/brightnessCalibrationProtocol.ts';
 
-function targetTuple(target: BrightnessCalibrationTarget): BrightnessCalibrationTargetTuple {
-  return [
-    target.displayId,
-    target.name,
-    target.mode,
-    target.reportedMax,
-    target.min,
-    target.max,
-    target.available,
-  ];
-}
+import type { ExternalDisplays } from './externalDisplays.ts';
+
+const CALIBRATION_INFO = Gio.DBusInterfaceInfo.new_for_xml(BRIGHTNESS_CALIBRATION_XML);
 
 /** Lists the external displays for the calibration preferences on the session bus. */
-export class BrightnessCalibrationService {
-  private _exported: Gio.DBusExportedObject | null;
-
-  constructor(listTargets: () => BrightnessCalibrationTarget[]) {
-    this._exported = Gio.DBusExportedObject.wrapJSObject(BRIGHTNESS_CALIBRATION_XML, {
-      GetTargetsAsync: (_parameters: [], invocation: Gio.DBusMethodInvocation) => {
-        const targets = listTargets().map(targetTuple);
-        invocation.return_value(new GLib.Variant(BRIGHTNESS_CALIBRATION_TARGETS_TYPE, [targets]));
-      },
-    });
-    this._exported.export(Gio.DBus.session, BRIGHTNESS_CALIBRATION_PATH);
-  }
-
-  notifyChanged(): void {
-    if (!this._exported) return;
-
-    this._exported.emit_signal('Changed', new GLib.Variant('()', []));
-  }
-
-  destroy(): void {
-    if (!this._exported) return;
-
-    this._exported.unexport();
-    this._exported = null;
-  }
+export function exportCalibrationTargets(scope: LifecycleScope, displays: ExternalDisplays): void {
+  const exported = exportObject(scope, CALIBRATION_INFO, BRIGHTNESS_CALIBRATION_PATH, {
+    GetTargets: (): BrightnessCalibrationTargetTuple[] =>
+      displays.list.map(({ modelId, name, profile, reportedMax, isConfirmed }) => {
+        const { min, max } = profile.mode === 'manual' ? profile : { min: 0, max: reportedMax };
+        return [modelId, name, profile.mode, reportedMax, min, max, isConfirmed];
+      }),
+  });
+  displays.connect('changed', () => exported.emit_signal('Changed', null));
 }

@@ -5,8 +5,13 @@
   background-color: vars.$aurora-panel-bg;
 }
 
-#panel.aurora-translucent-panel {
-  background-color: rgba(vars.$aurora-panel-bg, 0.76);
+.popup-menu-content.aurora-glass,
+.notification-banner.aurora-glass,
+.osd-window.aurora-glass,
+.switcher-list.aurora-glass {
+  background-color: rgba(vars.$aurora-overview-bg, 0) !important;
+  // The Shell draws the shadow inside the box too, where it would stain the glass
+  box-shadow: none !important;
 }
 
 #panel .panel-button {
@@ -26,6 +31,11 @@
 #panel.unlock-screen,
 #panel.login-screen {
   background-color: vars.$aurora-panel-bg;
+}
+
+// The glass behind the surface takes its color from here
+#panel.aurora-glass {
+  background-color: rgba(vars.$aurora-panel-bg, 0);
 }
 
 #panel:overview .panel-button {

@@ -1,198 +1,101 @@
-export type ClipboardEntrySnapshot = {
-  id: string;
-  kind: 'text' | 'image';
-  text: string;
+import type { LinkPreview } from '~/clipboard/linkPreview.ts';
+
+type Entry = {
+  readonly id: string;
+  /** What was copied. Copying the same content again gives the same key. */
+  readonly contentKey: string;
+  readonly text: string;
+  readonly timestamp: number;
   pinned: boolean;
-  timestamp: number;
-  mimeType?: string;
-  filePath?: string;
-  contentKey: string;
 };
 
-export type ClipboardLogState = {
-  pinned: ClipboardEntrySnapshot[];
-  history: ClipboardEntrySnapshot[];
+export type TextEntry = Entry & { readonly kind: 'text'; preview?: LinkPreview };
+
+export type ImageEntry = Entry & {
+  readonly kind: 'image';
+  readonly mimeType: string;
+  readonly filePath: string;
+};
+
+export type ClipboardEntry = TextEntry | ImageEntry;
+
+type AddOperation = { op: 'add' } & (Omit<TextEntry, 'pinned'> | Omit<ImageEntry, 'pinned'>);
+type EntryOperation = { op: 'delete' | 'move' | 'pin' | 'unpin'; id: string };
+
+export type ClipboardLog = {
+  /** From the oldest to the newest. */
+  entries: ClipboardEntry[];
   nextId: number;
-  wastedOps: number;
+  operations: number;
+  /** Whether part of the log cannot be read, as after a write that was interrupted. */
+  damaged: boolean;
 };
 
-type AddOp = {
-  op: 'add';
-  id: string;
-  kind?: 'text' | 'image';
-  text: string;
-  timestamp: number;
-  mimeType?: string;
-  filePath?: string;
-  contentKey?: string;
-};
+const ADDED_FIELDS = [
+  'op',
+  'id',
+  'kind',
+  'text',
+  'timestamp',
+  'contentKey',
+  'mimeType',
+  'filePath',
+];
 
-type IdOp = {
-  op: 'delete' | 'move' | 'pin' | 'unpin';
-  id: string;
-};
-
-type ClipboardLogOp = AddOp | IdOp;
-
-type ClipboardEntryNode = {
-  entry: ClipboardEntrySnapshot;
-  previous: ClipboardEntryNode | null;
-  next: ClipboardEntryNode | null;
-  list: ClipboardEntryList | null;
-};
-
-type ClipboardEntryList = {
-  first: ClipboardEntryNode | null;
-  last: ClipboardEntryNode | null;
-};
-
-export function parseClipboardLog(source: string): ClipboardLogState {
-  const pinned: ClipboardEntryList = { first: null, last: null };
-  const history: ClipboardEntryList = { first: null, last: null };
-  const byId = new Map<string, ClipboardEntryNode>();
+/** Reads a log, which has one operation per line. */
+export function parseClipboardLog(source: string): ClipboardLog {
+  // Every operation makes its entry the newest one, that is, the last one here.
+  const entries = new Map<string, ClipboardEntry>();
   let nextId = 1;
-  let wastedOps = 0;
+  let operations = 0;
+  let damaged = source !== '' && !source.endsWith('\n');
 
   for (const line of source.split('\n')) {
     if (!line) continue;
 
-    let op: ClipboardLogOp;
+    let operation: AddOperation | EntryOperation;
     try {
-      op = JSON.parse(line) as ClipboardLogOp;
+      operation = JSON.parse(line);
     } catch {
-      break;
-    }
-
-    if (op.op === 'add') {
-      const entry: ClipboardEntrySnapshot = {
-        id: op.id,
-        kind: op.kind || 'text',
-        text: op.text,
-        pinned: false,
-        timestamp: op.timestamp,
-        contentKey: op.contentKey || op.text,
-      };
-      if (op.mimeType) entry.mimeType = op.mimeType;
-      if (op.filePath) entry.filePath = op.filePath;
-      const node: ClipboardEntryNode = { entry, previous: null, next: null, list: null };
-      byId.set(entry.id, node);
-      moveNodeToFront(history, node);
-      nextId = Math.max(nextId, Number.parseInt(entry.id, 10) + 1 || nextId);
+      damaged = true;
       continue;
     }
 
-    const node = byId.get(op.id);
-    if (!node) continue;
-
-    const entry = node.entry;
-
-    if (op.op === 'delete') {
-      removeNode(node);
-      byId.delete(op.id);
-      wastedOps += 2;
-    } else if (op.op === 'move') {
-      const list = entry.pinned ? pinned : history;
-      moveNodeToFront(list, node);
-      wastedOps += 1;
-    } else if (op.op === 'pin') {
-      entry.pinned = true;
-      moveNodeToFront(pinned, node);
-    } else if (op.op === 'unpin') {
-      entry.pinned = false;
-      moveNodeToFront(history, node);
-      wastedOps += 2;
+    operations++;
+    if (operation.op === 'add') {
+      const { op: _op, ...fields } = operation;
+      entries.set(fields.id, { ...fields, pinned: false });
+      nextId = Math.max(nextId, Number(fields.id) + 1);
+      continue;
     }
+
+    const entry = entries.get(operation.id);
+    if (!entry) continue;
+
+    entries.delete(entry.id);
+    if (operation.op === 'delete') continue;
+
+    if (operation.op !== 'move') entry.pinned = operation.op === 'pin';
+    entries.set(entry.id, entry);
   }
 
-  return {
-    pinned: materializeClipboardEntries(pinned),
-    history: materializeClipboardEntries(history),
-    nextId,
-    wastedOps,
-  };
+  return { entries: [...entries.values()], nextId, operations, damaged };
 }
 
-export function encodeAddOp(entry: ClipboardEntrySnapshot): string {
-  const op: AddOp = {
-    op: 'add',
-    id: entry.id,
-    kind: entry.kind,
-    text: entry.text,
-    timestamp: entry.timestamp,
-    contentKey: entry.contentKey,
-  };
-  if (entry.mimeType) op.mimeType = entry.mimeType;
-  if (entry.filePath) op.filePath = entry.filePath;
-  return encodeOp(op);
+export function encodeAdd(entry: ClipboardEntry): string {
+  return JSON.stringify({ op: 'add', ...entry }, ADDED_FIELDS) + '\n';
 }
 
-export function encodeDeleteOp(id: string): string {
-  return encodeOp({ op: 'delete', id });
+export function encodeOperation(op: EntryOperation['op'], entry: ClipboardEntry): string {
+  return JSON.stringify({ op, id: entry.id }) + '\n';
 }
 
-export function encodeMoveOp(id: string): string {
-  return encodeOp({ op: 'move', id });
-}
-
-export function encodePinOp(id: string): string {
-  return encodeOp({ op: 'pin', id });
-}
-
-export function encodeUnpinOp(id: string): string {
-  return encodeOp({ op: 'unpin', id });
-}
-
-export function encodeCompactedLog(entries: ClipboardEntrySnapshot[]): string {
-  return entries
-    .flatMap((entry) =>
-      entry.pinned ? [encodeAddOp(entry), encodePinOp(entry.id)] : [encodeAddOp(entry)],
-    )
-    .join('');
-}
-
-function encodeOp(op: ClipboardLogOp): string {
-  return JSON.stringify(op) + '\n';
-}
-
-export function removeClipboardEntry(
-  list: ClipboardEntrySnapshot[],
-  entry: ClipboardEntrySnapshot,
-): void {
-  const index = list.indexOf(entry);
-  if (index !== -1) list.splice(index, 1);
-}
-
-function removeNode(node: ClipboardEntryNode): void {
-  if (!node.list) return;
-
-  const list = node.list;
-  if (node.previous) node.previous.next = node.next;
-  else list.first = node.next;
-
-  if (node.next) node.next.previous = node.previous;
-  else list.last = node.previous;
-
-  node.previous = null;
-  node.next = null;
-  node.list = null;
-}
-
-function moveNodeToFront(list: ClipboardEntryList, node: ClipboardEntryNode): void {
-  removeNode(node);
-
-  node.next = list.first;
-  node.list = list;
-  if (list.first) list.first.previous = node;
-  else list.last = node;
-  list.first = node;
-}
-
-function materializeClipboardEntries(list: ClipboardEntryList): ClipboardEntrySnapshot[] {
-  const entries: ClipboardEntrySnapshot[] = [];
-  let node = list.first;
-  while (node) {
-    entries.push(node.entry);
-    node = node.next;
+/** The operations of a log that has nothing but these entries. */
+export function encodeLog(entries: Iterable<ClipboardEntry>): string[] {
+  const operations: string[] = [];
+  for (const entry of entries) {
+    operations.push(encodeAdd(entry));
+    if (entry.pinned) operations.push(encodeOperation('pin', entry));
   }
-  return entries;
+  return operations;
 }

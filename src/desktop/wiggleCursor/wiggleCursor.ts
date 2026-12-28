@@ -5,9 +5,8 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { Module } from '~/module.ts';
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
-import { createManagedTimeout, type ManagedTimeout } from '~/core/mainLoop.ts';
+import { createManagedTimeout } from '~/core/mainLoop.ts';
 import { KEEP_SHAKE, ShakeDetector } from './shakeDetector.ts';
 import { VectorCursorSource, type VectorCursor } from './vectorCursor.ts';
 
@@ -35,11 +34,10 @@ export class WiggleCursor extends Module {
   private readonly _keepDetector = new ShakeDetector(KEEP_SHAKE);
   private readonly _tracker = global.backend.get_cursor_tracker();
   private readonly _seat = global.stage.context.get_backend().get_default_seat();
-  private _overlay: Clutter.Actor | null = null;
-  private _sprite: Clutter.Actor | null = null;
-  private _lifecycle: LifecycleScope | null = null;
-  private _hold: ManagedTimeout | null = null;
-  private _vectorCursors: VectorCursorSource | null = null;
+  private readonly _hold = createManagedTimeout(this.scope);
+  private readonly _vectorCursors = new VectorCursorSource();
+  private readonly _overlay = new Clutter.Actor({ name: 'aurora-wiggle-cursor', visible: false });
+  private readonly _sprite = new Clutter.Actor();
   private _imageRequest: CursorImageRequest | null = null;
   private _image: CursorImage | null = null;
   private _cursorRevision = 0;
@@ -47,57 +45,31 @@ export class WiggleCursor extends Module {
   private _shrinking = false;
 
   override enable(): void {
-    this._lifecycle = new LifecycleScope();
-    this._hold = createManagedTimeout(this._lifecycle);
-    this._vectorCursors = new VectorCursorSource();
-    this._overlay = new Clutter.Actor({
-      name: 'aurora-wiggle-cursor',
-      reactive: false,
-      visible: false,
-    });
-    this._sprite = new Clutter.Actor({ reactive: false });
     this._sprite.set_content_scaling_filters(
       Clutter.ScalingFilter.TRILINEAR,
       Clutter.ScalingFilter.LINEAR,
     );
     this._overlay.add_child(this._sprite);
     Main.uiGroup.add_child(this._overlay);
+    this.scope.onDispose(() => {
+      this._imageRequest = null;
+      this._restore();
+      this._overlay.destroy();
+    });
 
-    this._tracker.connectObject(
-      'position-invalidated',
-      () => this._onMotion(),
-      'cursor-changed',
-      () => this._onCursorChanged(),
-      this,
-    );
-    Main.sessionMode.connectObject('updated', () => this._restore(), this);
-    St.Settings.get().connectObject('notify::magnifier-active', () => this._restore(), this);
-    Main.layoutManager.connectObject('monitors-changed', () => this._restore(), this);
+    const restore = (): void => this._restore();
+    this.scope.connect(this._tracker, 'position-invalidated', () => this._onMotion());
+    this.scope.connect(this._tracker, 'cursor-changed', () => this._onCursorChanged());
+    this.scope.connect(Main.sessionMode, 'updated', restore);
+    this.scope.connect(St.Settings.get(), 'notify::magnifier-active', restore);
+    this.scope.connect(Main.layoutManager, 'monitors-changed', restore);
   }
 
   override disable(): void {
-    this._imageRequest = null;
-    this._image = null;
-    if (this._lifecycle) this._lifecycle.dispose();
-    this._lifecycle = null;
-    this._hold = null;
-    this._vectorCursors = null;
-
-    this._tracker.disconnectObject(this);
-    Main.sessionMode.disconnectObject(this);
-    St.Settings.get().disconnectObject(this);
-    Main.layoutManager.disconnectObject(this);
-
-    this._restore();
-    if (this._overlay) {
-      this._overlay.destroy();
-      this._overlay = null;
-      this._sprite = null;
-    }
+    this.scope.dispose();
   }
 
   private _onMotion(): void {
-    if (!this._overlay || !this._hold) return;
     if (this._isEnlargementBlocked()) {
       if (this._cursorInhibited) this._restore();
       return;
@@ -137,8 +109,6 @@ export class WiggleCursor extends Module {
   }
 
   private _enlarge(): void {
-    if (!this._overlay || !this._hold) return;
-
     const needsGrowing = !this._cursorInhibited || this._shrinking;
     if (!this._cursorInhibited) {
       const texture = this._tracker.get_sprite();
@@ -165,30 +135,26 @@ export class WiggleCursor extends Module {
     if (needsGrowing) {
       this._shrinking = false;
       this._overlay.remove_all_transitions();
-      const enlargement = {
+      this._overlay.ease({
         scale_x: MAGNIFICATION,
         scale_y: MAGNIFICATION,
         duration: TRANSITION_MS,
         mode: Clutter.AnimationMode.EASE_IN_OUT_CUBIC,
-      };
-      this._overlay.ease(enlargement);
+      });
     }
 
     this._hold.schedule(SETTLE_MS, () => this._shrink());
   }
 
   private _shrink(): void {
-    if (!this._overlay) return;
-
     this._shrinking = true;
-    const restoration = {
+    this._overlay.ease({
       scale_x: 1,
       scale_y: 1,
       duration: TRANSITION_MS,
       mode: Clutter.AnimationMode.EASE_IN_OUT_CUBIC,
       onComplete: () => this._restore(),
-    };
-    this._overlay.ease(restoration);
+    });
   }
 
   private _isEnlargementBlocked(): boolean {
@@ -200,9 +166,6 @@ export class WiggleCursor extends Module {
   }
 
   private async _loadImage(texture: Cogl.Texture, enlargeWhenReady: boolean): Promise<void> {
-    const vectorCursors = this._vectorCursors;
-    if (!vectorCursors) return;
-
     const request: CursorImageRequest = { revision: this._cursorRevision };
     this._imageRequest = request;
     const native = {
@@ -215,7 +178,7 @@ export class WiggleCursor extends Module {
 
     let cursor: VectorCursor | null = null;
     try {
-      cursor = await vectorCursors.createCursor(native, MAGNIFICATION, isCurrent);
+      cursor = await this._vectorCursors.createCursor(native, MAGNIFICATION, isCurrent);
     } catch (error) {
       logger.warn('Could not draw the enlarged cursor', { prefix: 'WiggleCursor' }, error);
     }
@@ -233,8 +196,6 @@ export class WiggleCursor extends Module {
   }
 
   private _showCursor({ content, geometry }: VectorCursor): void {
-    if (!this._sprite) return;
-
     this._sprite.content = content;
     this._sprite.set_size(geometry.width, geometry.height);
     this._sprite.set_position(-geometry.hotspotX, -geometry.hotspotY);
@@ -246,15 +207,13 @@ export class WiggleCursor extends Module {
   }
 
   private _restore(): void {
-    if (this._hold) this._hold.clear();
+    this._hold.clear();
     this._resetDetectors();
     this._shrinking = false;
-    if (this._overlay) {
-      this._overlay.remove_all_transitions();
-      this._overlay.hide();
-      this._overlay.set_scale(1, 1);
-    }
-    if (this._sprite) this._sprite.set_content(null);
+    this._overlay.remove_all_transitions();
+    this._overlay.hide();
+    this._overlay.set_scale(1, 1);
+    this._sprite.set_content(null);
 
     if (this._cursorInhibited) {
       this._cursorInhibited = false;

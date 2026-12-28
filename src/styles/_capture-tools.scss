@@ -1,6 +1,6 @@
 .capture-tools-toolbar {
   spacing: 8px;
-  margin-top: 12px;
+  margin: 0;
   padding: 6px;
   border-radius: 9999px;
 }
@@ -71,12 +71,12 @@
 
 .capture-tools-ocr-panel {
   spacing: 4px;
+  margin: 0;
   padding: 6px;
   border-radius: 9999px;
 }
 
 .capture-tools-text-entry {
-  width: 240px;
   padding: 7px 10px;
   border: 2px solid -st-accent-color;
   border-radius: 5px;

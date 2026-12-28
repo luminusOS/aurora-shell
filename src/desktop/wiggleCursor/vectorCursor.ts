@@ -7,6 +7,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import type Rsvg from 'gi://Rsvg';
 
+import { callAsync } from '~/core/callAsync.ts';
 import { logger } from '~/core/logger.ts';
 import {
   EXACT_MATCH_DIFFERENCE,
@@ -65,30 +66,24 @@ function readPixbuf(texture: Cogl.Texture): Promise<GdkPixbuf.Pixbuf> {
   // The Shell API also encodes a PNG into this stream; only the returned pixbuf is used.
   const discardedPng = Gio.MemoryOutputStream.new_resizable();
 
-  return new Promise((resolve, reject) => {
-    Shell.Screenshot.composite_to_stream(
-      texture,
-      0,
-      0,
-      -1,
-      -1,
-      1,
-      null,
-      0,
-      0,
-      1,
-      discardedPng,
-      (_source, result) => {
-        try {
-          const pixbuf = Shell.Screenshot.composite_to_stream_finish(result);
-          if (pixbuf) resolve(pixbuf);
-          else reject(new Error('The cursor texture could not be read'));
-        } catch (error) {
-          reject(error);
-        }
-      },
-    );
-  });
+  return callAsync(
+    (callback) =>
+      Shell.Screenshot.composite_to_stream(
+        texture,
+        0,
+        0,
+        -1,
+        -1,
+        1,
+        null,
+        0,
+        0,
+        1,
+        discardedPng,
+        callback,
+      ),
+    (result) => Shell.Screenshot.composite_to_stream_finish(result)!,
+  );
 }
 
 function uploadImage(pixbuf: GdkPixbuf.Pixbuf): Clutter.Content {

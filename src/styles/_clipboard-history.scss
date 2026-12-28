@@ -1,10 +1,5 @@
 @use 'variables' as vars;
 
-// Non-image cards include 8px vertical padding on each side. Keep their themed
-// height below the full-bleed image height so their final outer size matches it.
-$aurora-clipboard-card-max-height: 84px;
-$aurora-clipboard-card-content-height: 68px;
-$aurora-clipboard-card-image-height: 100px;
 $clipboard-destructive-bg: #c01c28;
 
 @if vars.$variant == 'light' {
@@ -14,8 +9,6 @@ $clipboard-destructive-bg: #c01c28;
 .aurora-clipboard-panel {
   border-radius: 12px;
   padding: 12px 0 10px;
-  min-width: 300px;
-  min-height: 360px;
 }
 
 .aurora-clipboard-search-row {
@@ -80,71 +73,44 @@ $clipboard-destructive-bg: #c01c28;
     background-color: vars.$aurora-overview-selected-bg;
     box-shadow: inset 0 0 0 2px vars.$aurora-accent-focus-ring;
   }
-
-  &:focus {
-    background-color: vars.$aurora-overview-selected-bg;
-    box-shadow: inset 0 0 0 2px vars.$aurora-accent-focus-ring;
-  }
 }
 
-.aurora-clipboard-item--link {
-  max-height: $aurora-clipboard-card-max-height;
-}
-
-// Full-bleed image card — overrides padding, fixed thumbnail height
+// The image is the background of the whole card.
 .aurora-clipboard-item--image {
   padding: 0;
-  height: $aurora-clipboard-card-image-height;
-  max-height: $aurora-clipboard-card-image-height;
+  height: 100px;
   background-color: rgba(0, 0, 0, 0.2);
+  background-size: cover;
 
   &:hover {
     background-color: rgba(0, 0, 0, 0.2);
   }
 
-  &:selected,
-  &:focus {
+  &:selected {
     background-color: transparent;
   }
-
-  .aurora-clipboard-image-actions {
-    margin: 6px;
-    padding: 0;
-    background-color: transparent;
-  }
-}
-
-.aurora-clipboard-image-overlay {
-  border-radius: 8px;
 }
 
 .aurora-clipboard-image-missing {
   opacity: 0.55;
 }
 
-.aurora-clipboard-item-content {
-  spacing: 12px;
-}
-
-.aurora-clipboard-item--link .aurora-clipboard-item-content {
-  min-height: $aurora-clipboard-card-content-height;
-}
-
-.aurora-clipboard-item-body {
-  spacing: 5px;
-}
-
+// Text card
 .aurora-clipboard-item-label {
   font-size: 0.93em;
   font-family: sans-serif;
 }
 
-.aurora-clipboard-item-meta {
-  font-size: 0.78em;
-  opacity: 0.56;
+// Link card
+.aurora-clipboard-item-link {
+  spacing: 12px;
+  min-height: 68px;
 }
 
-// Link preview card
+.aurora-clipboard-item-link-body {
+  spacing: 5px;
+}
+
 .aurora-clipboard-item-link-thumb {
   width: 56px;
   height: 56px;
@@ -157,20 +123,14 @@ $clipboard-destructive-bg: #c01c28;
   font-weight: bold;
 }
 
-.aurora-clipboard-item-link-desc {
-  font-size: 0.82em;
-  opacity: 0.7;
-  max-height: 34px;
+.aurora-clipboard-item-link-url {
+  font-size: 0.78em;
+  opacity: 0.56;
 }
 
 // Code card
-.aurora-clipboard-item-code-overlay {
-  max-height: $aurora-clipboard-card-content-height;
-}
-
 .aurora-clipboard-item-code {
   spacing: 8px;
-  max-height: $aurora-clipboard-card-content-height;
 }
 
 .aurora-clipboard-item-code-gutter {
@@ -196,11 +156,20 @@ $clipboard-destructive-bg: #c01c28;
 
 .aurora-clipboard-item-actions {
   spacing: 4px;
-  padding: 2px 5px;
   border-radius: 12px;
-  background-color: st-mix(vars.$aurora-overview-bg, vars.$aurora-overview-fg, 88%);
+}
 
-  &.pinned-badge {
+.aurora-clipboard-item:selected .aurora-clipboard-item-actions {
+  padding: 2px 5px;
+  background-color: st-mix(vars.$aurora-overview-bg, vars.$aurora-overview-fg, 88%);
+}
+
+.aurora-clipboard-item--image {
+  .aurora-clipboard-item-actions {
+    margin: 6px;
+  }
+
+  &:selected .aurora-clipboard-item-actions {
     padding: 0;
     background-color: transparent;
   }
@@ -213,8 +182,6 @@ $clipboard-destructive-bg: #c01c28;
   min-height: 22px;
   color: vars.$aurora-overview-fg;
   background-color: st-mix(vars.$aurora-overview-bg, vars.$aurora-overview-fg, 78%);
-  border: none;
-  opacity: 1;
 
   &:hover {
     background-color: st-mix(vars.$aurora-overview-bg, vars.$aurora-overview-fg, 68%);
@@ -224,8 +191,7 @@ $clipboard-destructive-bg: #c01c28;
     background-color: st-mix(vars.$aurora-overview-bg, vars.$aurora-overview-fg, 58%);
   }
 
-  &.checked {
-    opacity: 1;
+  &:checked {
     background-color: vars.$aurora-accent;
     color: #ffffff;
   }
@@ -256,7 +222,4 @@ $clipboard-destructive-bg: #c01c28;
   font-size: 0.85em;
   opacity: 0.58;
   text-align: center;
-}
-.aurora-clipboard-filters {
-  spacing: 6px;
 }

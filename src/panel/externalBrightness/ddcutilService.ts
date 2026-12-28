@@ -1,7 +1,8 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { getRemoteError } from '~/core/ioErrors.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 
 import {
   parseDetectedDisplays,
@@ -52,49 +53,28 @@ type DdcutilServiceCallbacks = {
 
 /** True when the D-Bus error means ddcutil-service is not installed, not running or failed to start. */
 export function isServiceMissingError(error: unknown): boolean {
-  if (!(error instanceof GLib.Error)) return false;
-
-  const remoteError = Gio.DBusError.get_remote_error(error);
-  return remoteError !== null && SERVICE_MISSING_ERRORS.includes(remoteError);
-}
-
-export function isCancelledError(error: unknown): boolean {
-  return error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED);
-}
-
-function isUnknownMethodError(error: unknown): boolean {
-  if (!(error instanceof GLib.Error)) return false;
-
-  return Gio.DBusError.get_remote_error(error) === 'org.freedesktop.DBus.Error.UnknownMethod';
+  return SERVICE_MISSING_ERRORS.includes(getRemoteError(error));
 }
 
 /**
  * Client for ddcutil-service on the session bus.
  *
- * Only calls made with `startService` may start the service through D-Bus activation, so a
+ * Only a detection made with `startService` may start the service through D-Bus activation, so a
  * service that is stopped or keeps crashing is not respawned by every refresh or slider move.
- * Pending calls are cancelled by `stop()`.
  */
 export class DdcutilServiceClient {
-  private _lifecycle: LifecycleScope | null = null;
-  private _cancellable: Gio.Cancellable | null = null;
-
-  constructor(private readonly _callbacks: DdcutilServiceCallbacks) {}
-
-  start(): void {
-    const lifecycle = new LifecycleScope();
-    const cancellable = new Gio.Cancellable();
-    lifecycle.onDispose(() => cancellable.cancel());
-
-    const watchId = Gio.DBus.session.watch_name(
+  constructor(
+    scope: LifecycleScope,
+    private readonly _callbacks: DdcutilServiceCallbacks,
+  ) {
+    const { session } = Gio.DBus;
+    const watchId = session.watch_name(
       BUS_NAME,
       Gio.BusNameWatcherFlags.NONE,
-      () => this._callbacks.onDisplaysChanged(),
-      () => this._callbacks.onServiceVanished(),
+      () => _callbacks.onDisplaysChanged(),
+      () => _callbacks.onServiceVanished(),
     );
-    lifecycle.onDispose(() => Gio.DBus.session.unwatch_name(watchId));
-
-    const subscriptionId = Gio.DBus.session.signal_subscribe(
+    const subscriptionId = session.signal_subscribe(
       BUS_NAME,
       INTERFACE_NAME,
       null,
@@ -102,102 +82,97 @@ export class DdcutilServiceClient {
       null,
       Gio.DBusSignalFlags.NONE,
       (_connection, _sender, _path, _interface, signalName, parameters) =>
-        this._handleServiceSignal(signalName, parameters),
+        this._handleSignal(signalName, parameters),
     );
-    lifecycle.onDispose(() => Gio.DBus.session.signal_unsubscribe(subscriptionId));
-
-    this._lifecycle = lifecycle;
-    this._cancellable = cancellable;
+    scope.onDispose(() => {
+      session.unwatch_name(watchId);
+      session.signal_unsubscribe(subscriptionId);
+    });
   }
 
-  stop(): void {
-    this._lifecycle?.dispose();
-    this._lifecycle = null;
-    this._cancellable = null;
-  }
+  async detectDisplays(
+    { redetect, startService }: DetectionRequest,
+    cancellable: Gio.Cancellable,
+  ): Promise<DdcDisplay[]> {
+    const flags = startService ? Gio.DBusCallFlags.NONE : Gio.DBusCallFlags.NO_AUTO_START;
+    const detect = async (method: string): Promise<DdcDisplay[]> => {
+      const [, displays] = await this._call<[number, DetectedDisplayTuple[]]>(
+        method,
+        new GLib.Variant('(u)', [0]),
+        DETECTION_REPLY,
+        cancellable,
+        flags,
+      );
+      return parseDetectedDisplays(displays);
+    };
 
-  async detectDisplays({ redetect, startService }: DetectionRequest): Promise<DdcDisplay[]> {
-    // ListDetected returns the service's last detection; services older than 1.0.14 lack it.
-    let method = redetect ? 'Detect' : 'ListDetected';
-    let reply: GLib.Variant;
+    if (redetect) return detect('Detect');
+
     try {
-      reply = await this._call(method, new GLib.Variant('(u)', [0]), DETECTION_REPLY, startService);
+      return await detect('ListDetected');
     } catch (e) {
-      if (method !== 'ListDetected' || !isUnknownMethodError(e)) throw e;
+      // Services older than 1.0.14 cannot return their last detection.
+      if (getRemoteError(e) !== 'org.freedesktop.DBus.Error.UnknownMethod') throw e;
 
-      method = 'Detect';
-      reply = await this._call(method, new GLib.Variant('(u)', [0]), DETECTION_REPLY, startService);
+      return detect('Detect');
     }
-
-    const [, displays, status, message] = reply.deepUnpack() as [
-      number,
-      DetectedDisplayTuple[],
-      number,
-      string,
-    ];
-    if (status !== 0) throw new Error(`${method} failed with ddcutil status ${status}: ${message}`);
-
-    return parseDetectedDisplays(displays);
   }
 
-  async getBrightness(selector: DisplaySelector): Promise<BrightnessReading> {
-    const reply = await this._call(
+  async getBrightness(
+    { displayNumber, edid }: DisplaySelector,
+    cancellable: Gio.Cancellable,
+  ): Promise<BrightnessReading> {
+    const [current, max] = await this._call<[number, number]>(
       'GetVcp',
-      new GLib.Variant('(isyu)', [selector.displayNumber, selector.edid, BRIGHTNESS_VCP_CODE, 0]),
+      new GLib.Variant('(isyu)', [displayNumber, edid, BRIGHTNESS_VCP_CODE, 0]),
       GET_VCP_REPLY,
-      false,
+      cancellable,
     );
-    const [current, max, , status, message] = reply.deepUnpack() as [
-      number,
-      number,
-      string,
-      number,
-      string,
-    ];
-    if (status !== 0) throw new Error(`GetVcp failed with ddcutil status ${status}: ${message}`);
-
     return { current, max };
   }
 
-  async setBrightness(selector: DisplaySelector, value: number): Promise<void> {
-    const reply = await this._call(
+  async setBrightness({ displayNumber, edid }: DisplaySelector, value: number): Promise<void> {
+    await this._call(
       'SetVcpWithContext',
       new GLib.Variant('(isyqsu)', [
-        selector.displayNumber,
-        selector.edid,
+        displayNumber,
+        edid,
         BRIGHTNESS_VCP_CODE,
         value,
         CLIENT_CONTEXT,
         0,
       ]),
       SET_VCP_REPLY,
-      false,
     );
-    const [status, message] = reply.deepUnpack() as [number, string];
-    if (status !== 0)
-      throw new Error(`SetVcpWithContext failed with ddcutil status ${status}: ${message}`);
   }
 
-  private _call(
+  /** Every reply ends with ddcutil's status and message, after the values. */
+  private async _call<Values extends unknown[]>(
     method: string,
     parameters: GLib.Variant,
     replyType: string,
-    startService: boolean,
-  ): Promise<GLib.Variant> {
-    return Gio.DBus.session.call(
+    cancellable: Gio.Cancellable | null = null,
+    flags = Gio.DBusCallFlags.NO_AUTO_START,
+  ): Promise<Values> {
+    const reply = await Gio.DBus.session.call(
       BUS_NAME,
       OBJECT_PATH,
       INTERFACE_NAME,
       method,
       parameters,
       new GLib.VariantType(replyType),
-      startService ? Gio.DBusCallFlags.NONE : Gio.DBusCallFlags.NO_AUTO_START,
+      flags,
       DBUS_TIMEOUT_MS,
-      this._cancellable,
+      cancellable,
     );
+    const values = reply.deepUnpack() as [...Values, number, string];
+    const [status, message] = values.slice(-2);
+    if (status !== 0) throw new Error(`${method} failed with ddcutil status ${status}: ${message}`);
+
+    return values as unknown[] as Values;
   }
 
-  private _handleServiceSignal(signalName: string, parameters: GLib.Variant): void {
+  private _handleSignal(signalName: string, parameters: GLib.Variant): void {
     if (signalName === 'ConnectedDisplaysChanged' || signalName === 'ServiceInitialized') {
       this._callbacks.onDisplaysChanged();
       return;

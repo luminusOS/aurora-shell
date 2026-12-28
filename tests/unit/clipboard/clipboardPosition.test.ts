@@ -1,106 +1,40 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  findClipboardPanelMonitorAtPoint,
-  placeClipboardPanelNearPointer,
-  resolveClipboardPanelMonitor,
-} from '~/clipboard/clipboardPosition.ts';
+import { placeBelow, placeNearPointer } from '~/clipboard/clipboardPosition.ts';
 
 const AREA = { x: 0, y: 24, width: 1280, height: 696 };
-const WIDTH = 380;
-const HEIGHT = 460;
-const MARGIN = 12;
-const OFFSET = 12;
+const SIZE = { width: 360, height: 480 };
 
-test('findClipboardPanelMonitorAtPoint selects the monitor containing the pointer', () => {
-  const monitors = [
-    { x: 0, y: 0, width: 1920, height: 1080 },
-    { x: 1920, y: 0, width: 2560, height: 1440 },
-  ];
-
-  assert.equal(findClipboardPanelMonitorAtPoint(2400, 400, monitors, 0), 1);
+test('the panel opens below and to the right of the pointer', () => {
+  assert.deepEqual(placeNearPointer(200, 120, AREA), { x: 212, y: 132, ...SIZE });
 });
 
-test('findClipboardPanelMonitorAtPoint falls back when the pointer is outside all monitors', () => {
-  const monitors = [{ x: 0, y: 0, width: 1920, height: 1080 }];
-
-  assert.equal(findClipboardPanelMonitorAtPoint(-100, 400, monitors, 0), 0);
+test('without room there, the panel opens above and to the left of the pointer', () => {
+  assert.deepEqual(placeNearPointer(1260, 700, AREA), { x: 888, y: 208, ...SIZE });
 });
 
-test('resolveClipboardPanelMonitor follows pointer coordinates instead of stale Mutter state', () => {
-  const monitors = [
-    { x: 0, y: 0, width: 1920, height: 1080 },
-    { x: 1920, y: 0, width: 2560, height: 1440 },
-  ];
-
-  assert.equal(resolveClipboardPanelMonitor(1, 800, 400, monitors, 0), 0);
+test('each direction depends only on its own room', () => {
+  assert.deepEqual(placeNearPointer(1260, 120, AREA), { x: 888, y: 132, ...SIZE });
+  assert.deepEqual(placeNearPointer(200, 700, AREA), { x: 212, y: 208, ...SIZE });
 });
 
-test('resolveClipboardPanelMonitor falls back to coordinates for an invalid Mutter monitor', () => {
-  const monitors = [
-    { x: 0, y: 0, width: 1920, height: 1080 },
-    { x: 1920, y: 0, width: 2560, height: 1440 },
-  ];
-
-  assert.equal(resolveClipboardPanelMonitor(-1, 2400, 400, monitors, 0), 1);
+test('the panel stays inside of an area where it fits on no side of the pointer', () => {
+  const area = { x: 100, y: 50, width: 500, height: 600 };
+  assert.deepEqual(placeNearPointer(350, 350, area), { x: 112, y: 62, ...SIZE });
 });
 
-test('resolveClipboardPanelMonitor follows the pointer when Mutter reports another monitor', () => {
-  const monitors = [
-    { x: 0, y: 0, width: 1920, height: 1080 },
-    { x: 1920, y: 0, width: 2560, height: 1440 },
-  ];
-
-  assert.equal(resolveClipboardPanelMonitor(0, 2400, 400, monitors, 0), 1);
+test('the panel shrinks in a small area', () => {
+  const area = { x: 50, y: 50, width: 240, height: 260 };
+  assert.deepEqual(placeNearPointer(80, 80, area), { x: 62, y: 62, width: 216, height: 236 });
 });
 
-test('resolveClipboardPanelMonitor uses Mutter when the pointer is outside every monitor', () => {
-  const monitors = [
-    { x: 0, y: 0, width: 1920, height: 1080 },
-    { x: 1920, y: 0, width: 2560, height: 1440 },
-  ];
-
-  assert.equal(resolveClipboardPanelMonitor(1, -100, -100, monitors, 0), 1);
+test('the panel is centered below its button', () => {
+  const button = { x: 600, y: 0, width: 40, height: 24 };
+  assert.deepEqual(placeBelow(button, AREA), { x: 440, y: 36, ...SIZE });
 });
 
-test('placeClipboardPanelNearPointer places panel below and right of pointer', () => {
-  const bounds = placeClipboardPanelNearPointer(200, 120, AREA, WIDTH, HEIGHT, MARGIN, OFFSET);
-
-  assert.deepEqual(bounds, {
-    x: 212,
-    y: 132,
-    width: WIDTH,
-    height: HEIGHT,
-  });
-});
-
-test('placeClipboardPanelNearPointer flips away from bottom-right edges', () => {
-  const bounds = placeClipboardPanelNearPointer(1260, 700, AREA, WIDTH, HEIGHT, MARGIN, OFFSET);
-
-  assert.deepEqual(bounds, {
-    x: 868,
-    y: 228,
-    width: WIDTH,
-    height: HEIGHT,
-  });
-});
-
-test('placeClipboardPanelNearPointer clamps and shrinks in narrow work areas', () => {
-  const bounds = placeClipboardPanelNearPointer(
-    80,
-    80,
-    { x: 50, y: 50, width: 240, height: 260 },
-    WIDTH,
-    HEIGHT,
-    MARGIN,
-    OFFSET,
-  );
-
-  assert.deepEqual(bounds, {
-    x: 62,
-    y: 62,
-    width: 216,
-    height: 236,
-  });
+test('a button near the edge does not push the panel out of the area', () => {
+  const button = { x: 1240, y: 0, width: 40, height: 24 };
+  assert.deepEqual(placeBelow(button, AREA), { x: 908, y: 36, ...SIZE });
 });

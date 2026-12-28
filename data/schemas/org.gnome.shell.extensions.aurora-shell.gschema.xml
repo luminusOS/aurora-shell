@@ -64,19 +64,55 @@
     </key>
     <key name="module-shell-background-effects" type="b">
       <default>false</default>
-      <summary>Enable transparency</summary>
+      <summary>Enable frosted glass</summary>
+    </key>
+    <key name="shell-background-effects-style" type="s">
+      <choices>
+        <choice value="frosty"/>
+        <choice value="glassy"/>
+        <choice value="custom"/>
+      </choices>
+      <default>'frosty'</default>
+      <summary>Style of the glass</summary>
+      <description>Only 'custom' uses the thickness and opacity below</description>
+    </key>
+    <key name="shell-background-effects-thickness" type="i">
+      <range min="0" max="13"/>
+      <default>6</default>
+      <summary>Thickness of the frost</summary>
+    </key>
+    <key name="shell-background-effects-opacity" type="i">
+      <range min="0" max="100"/>
+      <default>50</default>
+      <summary>Opacity of the glass, in percent</summary>
     </key>
     <key name="shell-background-effects-panel" type="b">
       <default>true</default>
-      <summary>Translucent top bar</summary>
+      <summary>Glass in the top bar</summary>
     </key>
     <key name="shell-background-effects-dock" type="b">
       <default>true</default>
-      <summary>Translucent dock</summary>
+      <summary>Glass in the dock</summary>
     </key>
-    <key name="shell-background-effects-blur" type="b">
+    <key name="shell-background-effects-menu" type="b">
       <default>false</default>
-      <summary>Blur behind the top bar</summary>
+      <summary>Glass in menus and Quick Settings</summary>
+    </key>
+    <key name="shell-background-effects-notification" type="b">
+      <default>false</default>
+      <summary>Glass in notifications and on-screen displays</summary>
+    </key>
+    <key name="shell-background-effects-switcher" type="b">
+      <default>false</default>
+      <summary>Glass in Alt+Tab and similar switchers</summary>
+    </key>
+    <key name="shell-background-effects-overview" type="b">
+      <default>false</default>
+      <summary>Blurred wallpaper behind the overview</summary>
+    </key>
+    <key name="shell-background-effects-window" type="b">
+      <default>false</default>
+      <summary>Same blur in the windows that ask for one</summary>
     </key>
     <key name="module-dock" type="b">
       <default>true</default>

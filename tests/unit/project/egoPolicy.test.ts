@@ -73,7 +73,6 @@ test('new lifecycle flags are not used as resource ownership', () => {
   const forbiddenDeclaration =
     /\b(?:private|protected|public|declare\s+private)\s+_(?:enabled|destroyed|disposed|running|uiAlive)\b/u;
   for (const file of sourceFiles(sourceRoot).filter((path) => path.endsWith('.ts'))) {
-    if (file.endsWith(join('shared', 'ui', 'dash.ts'))) continue;
     if (forbiddenDeclaration.test(readFileSync(file, 'utf8')))
       violations.push(file.slice(sourceRoot.length + 1));
   }
@@ -141,6 +140,18 @@ test('Shell tests centralize deliberate timing waits', () => {
   assert.deepEqual(violations, []);
 });
 
+test('D-Bus objects are exported through the helper that explains how', () => {
+  const violations: string[] = [];
+  for (const file of sourceFiles(sourceRoot).filter((path) => path.endsWith('.ts'))) {
+    const source = readFileSync(file, 'utf8');
+    const isHelper = file.endsWith(join('core', 'exportObject.ts'));
+    const parsesInsideFunction = /^ .*DBusInterfaceInfo\.new_for_xml\(/mu.test(source);
+    if (parsesInsideFunction || (!isHelper && source.includes('wrapJSObject(')))
+      violations.push(file.slice(sourceRoot.length + 1));
+  }
+  assert.deepEqual(violations, []);
+});
+
 test('lifecycle methods are not empty placeholders', () => {
   const violations: string[] = [];
   const lifecycleMethods = new Set(['destroy', 'disable', 'enable', 'start', 'stop']);
@@ -165,45 +176,11 @@ test('lifecycle methods are not empty placeholders', () => {
   assert.deepEqual(violations, []);
 });
 
-test('main-loop sources are created through replaceable lifecycle owners', () => {
-  const violations: string[] = [];
-  const sourceCreators = new Set(['idle_add', 'timeout_add', 'timeout_add_seconds']);
-
-  for (const file of sourceFiles(sourceRoot).filter((path) => path.endsWith('.ts'))) {
-    if (file.endsWith(join('core', 'mainLoop.ts'))) continue;
-
-    const source = readFileSync(file, 'utf8');
-    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-    const visit = (node: ts.Node): void => {
-      if (
-        ts.isCallExpression(node) &&
-        ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.expression.getText(tree) === 'GLib' &&
-        sourceCreators.has(node.expression.name.text)
-      ) {
-        let owner: ts.Node | undefined = node.parent;
-        let managed = false;
-        while (owner && !ts.isMethodDeclaration(owner) && !ts.isFunctionDeclaration(owner)) {
-          if (
-            ts.isCallExpression(owner) &&
-            ts.isPropertyAccessExpression(owner.expression) &&
-            owner.expression.name.text === 'replace'
-          ) {
-            managed = true;
-            break;
-          }
-          owner = owner.parent;
-        }
-
-        if (!managed) {
-          const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
-          violations.push(`${file.slice(sourceRoot.length + 1)}:${line}`);
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(tree);
-  }
+test('main-loop sources have an owner that removes them', () => {
+  const violations = sourceFiles(sourceRoot)
+    .filter((path) => path.endsWith('.ts') && !path.endsWith(join('core', 'mainLoop.ts')))
+    .filter((path) => /GLib\.(?:idle|timeout)_add/u.test(readFileSync(path, 'utf8')))
+    .map((path) => path.slice(sourceRoot.length + 1));
 
   assert.deepEqual(violations, []);
 });

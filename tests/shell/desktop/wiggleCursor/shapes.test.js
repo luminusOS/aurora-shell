@@ -4,7 +4,7 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
-import { setMonitorScales } from './displayConfig.js';
+import { setMonitorScales } from '../../support/displayConfig.js';
 import { assertDrawnFromTheme, searchThemeFor } from './themeCursor.js';
 import {
   EXTENSION_UUID,
@@ -48,6 +48,8 @@ export function init() {
 }
 
 export async function run() {
+  // All the shapes take about as long as the helper of the Shell waits before it leaves.
+  await Scripting.disableHelperAutoExit();
   await waitForExtension(EXTENSION_UUID);
   await ensureOverviewHidden();
   const seat = global.stage.context.get_backend().get_default_seat();

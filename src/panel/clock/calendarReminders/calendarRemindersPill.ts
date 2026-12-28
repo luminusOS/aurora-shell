@@ -1,37 +1,31 @@
 import Clutter from 'gi://Clutter';
-import GLib from 'gi://GLib';
 import St from 'gi://St';
 
-import type { LifecycleScope, ManagedSource } from '~/core/lifecycleScope.ts';
-import { createManagedSource } from '~/core/mainLoop.ts';
-import { registerClockPillWidget, type ClockPillRegistration } from '~/shared/clockPill.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { createManagedTimeout, type ManagedTimeout } from '~/core/mainLoop.ts';
+import { placeBesideClock, removeFromClock } from '~/shared/clockPill.ts';
 
-const CLOCK_PILL_ID = 'calendar-reminders';
-const VISIBLE_SECONDS = 8;
+const POSITION = 2;
+const VISIBLE_MS = 8000;
 const ANIMATION_MS = 260;
 const OFFSET = 18;
 
+/** Tells about an event beside the clock, for a moment. */
 export class CalendarRemindersPill {
-  private _widget: St.BoxLayout;
-  private _label: St.Label;
-  private _registration: ClockPillRegistration | null;
-  private _hideTimer: ManagedSource;
-  private _eventId = '';
+  private readonly _hideTimer: ManagedTimeout;
+  private readonly _label = new St.Label({
+    style_class: 'clock-label aurora-calendar-reminders-label',
+    y_align: Clutter.ActorAlign.CENTER,
+  });
+  private readonly _widget = new St.BoxLayout({
+    style_class: 'aurora-calendar-reminders-widget',
+    y_align: Clutter.ActorAlign.CENTER,
+    y_expand: true,
+    visible: false,
+  });
 
-  constructor(lifecycle: LifecycleScope) {
-    this._hideTimer = createManagedSource(lifecycle);
-    this._widget = new St.BoxLayout({
-      style_class: 'aurora-calendar-reminders-widget',
-      y_align: Clutter.ActorAlign.CENTER,
-      y_expand: true,
-      visible: false,
-      opacity: 0,
-      reactive: false,
-    });
-    this._label = new St.Label({
-      style_class: 'clock-label aurora-calendar-reminders-label',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
+  constructor(scope: LifecycleScope) {
+    this._hideTimer = createManagedTimeout(scope);
     this._widget.add_child(this._label);
     this._widget.add_child(
       new St.Icon({
@@ -40,100 +34,48 @@ export class CalendarRemindersPill {
         y_align: Clutter.ActorAlign.CENTER,
       }),
     );
-    this._registration = registerClockPillWidget(CLOCK_PILL_ID, this._widget, 'right', 100);
+    placeBesideClock(this._widget, POSITION);
+    scope.onDispose(() => removeFromClock(this._widget));
   }
 
-  setPresentation(eventId: string | null, label = ''): void {
-    if (!eventId) {
-      this._eventId = '';
-      this.hide(false);
-      return;
-    }
-
-    this._label.text = label;
-    if (eventId === this._eventId) return;
-
-    this._eventId = eventId;
-    this.reveal();
+  set text(text: string) {
+    this._label.text = text;
   }
 
-  reveal(): void {
-    if (!this._eventId) return;
-
-    this._removeTransitions();
-
-    const targetWidth = this._naturalWidth();
-
-    this._widget.visible = true;
-    this._widget.width = 0;
-    this._widget.opacity = 0;
-    this._widget.translation_x = OFFSET;
+  show(): void {
+    const width = this._measure();
+    this._widget.set({ visible: true, width: 0, opacity: 0, translation_x: OFFSET });
     this._widget.ease({
-      width: targetWidth,
+      width,
       opacity: 255,
-      translationX: 0,
+      translation_x: 0,
       duration: ANIMATION_MS,
       mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-      onComplete: () => {
-        this._widget.width = -1;
-      },
+      onComplete: () => this._widget.set_width(-1),
     });
-
-    this._hideTimer.replace(() =>
-      GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, VISIBLE_SECONDS, () => {
-        this._hideTimer.complete();
-        this.hide(true);
-        return GLib.SOURCE_REMOVE;
-      }),
-    );
+    this._hideTimer.schedule(VISIBLE_MS, () => this._slideOut());
   }
 
-  hide(animated: boolean): void {
+  hide(): void {
     this._hideTimer.clear();
-    this._removeTransitions();
+    this._widget.hide();
+  }
 
-    if (!animated || !this._widget.visible) {
-      this._widget.opacity = 0;
-      this._widget.translation_x = OFFSET;
-      this._widget.width = -1;
-      this._widget.visible = false;
-      return;
-    }
-
-    this._widget.width = this._naturalWidth();
+  private _slideOut(): void {
+    this._widget.width = this._measure();
     this._widget.ease({
       width: 0,
       opacity: 0,
-      translationX: OFFSET,
+      translation_x: OFFSET,
       duration: ANIMATION_MS,
       mode: Clutter.AnimationMode.EASE_IN_CUBIC,
-      onComplete: () => {
-        this._widget.width = -1;
-        this._widget.visible = false;
-      },
+      onComplete: () => this._widget.hide(),
     });
   }
 
-  destroy(): void {
-    this._hideTimer.clear();
-    this._removeTransitions();
-    if (this._registration) {
-      this._registration.unregister();
-      this._registration = null;
-    }
-    this._widget.destroy();
-  }
-
-  private _removeTransitions(): void {
-    this._widget.remove_transition('opacity');
-    this._widget.remove_transition('translation-x');
-    this._widget.remove_transition('width');
-  }
-
-  private _naturalWidth(): number {
+  private _measure(): number {
     this._widget.width = -1;
-    const [, naturalWidth] = this._widget.get_preferred_width(-1);
-
-    return Math.ceil(naturalWidth);
+    const [, width] = this._widget.get_preferred_width(-1);
+    return Math.ceil(width);
   }
 }

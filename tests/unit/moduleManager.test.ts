@@ -35,12 +35,6 @@ class FakeSettings {
 class FakeDevice implements DeviceService {
   private listeners = new Set<DeviceChangeListener>();
   constructor(public current: DeviceSnapshot) {}
-  hasCapability(capability: Parameters<DeviceService['hasCapability']>[0]): boolean {
-    return this.current.capabilities.has(capability);
-  }
-  refresh(): DeviceSnapshot {
-    return this.current;
-  }
   subscribeChanged(listener: DeviceChangeListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

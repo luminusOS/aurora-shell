@@ -8,6 +8,7 @@ import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 export const EXTENSION_UUID = 'aurora-shell@luminusos.github.io';
 
 const DEFAULT_WAIT_TIMEOUT_MS = 8000;
+const SCENARIO_DEADLINE_MS = 15_000;
 const DEFAULT_WAIT_SCHEDULER = {
   add(timeoutMs, callback) {
     return GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, callback);
@@ -16,6 +17,10 @@ const DEFAULT_WAIT_SCHEDULER = {
     GLib.source_remove(sourceId);
   },
 };
+
+export function expect(condition, message) {
+  if (!condition) throw new Error(message);
+}
 
 /**
  * Wait for evaluate() to return a value, waking on the supplied signals.
@@ -140,6 +145,43 @@ export function waitForActorState(
   });
 }
 
+/** Asks for a frame after the idle work of the Shell, which slow frames would never let run. */
+function requestFrame() {
+  GLib.idle_add(GLib.PRIORITY_LOW, () => {
+    global.stage.queue_redraw();
+    return GLib.SOURCE_REMOVE;
+  });
+}
+
+/** Waits for what no signal announces, by checking it at every frame. */
+export function waitForFrame(evaluate, description) {
+  return waitForCondition({
+    evaluate: () => {
+      const value = evaluate();
+      if (!value) requestFrame();
+      return value;
+    },
+    signals: [[global.stage, 'after-update']],
+    description,
+  });
+}
+
+/** Waits until the actors have the size and position that they need now. */
+export function waitForLayout() {
+  return new Promise((resolve) => {
+    const id = global.stage.connect('after-update', () => {
+      global.stage.disconnect(id);
+      resolve();
+    });
+    global.stage.queue_redraw();
+  });
+}
+
+/** Finds the tooltip of a widget among the children of an actor. */
+export function findTooltip(parent, widget) {
+  return parent.get_children().find((child) => child._widget === widget);
+}
+
 /**
  * Wait when elapsed time is part of the assertion, such as debounce or dwell.
  *
@@ -150,6 +192,29 @@ export function waitForActorState(
 export function waitForTiming(durationMs, reason) {
   if (!reason?.trim()) throw new Error('waitForTiming() requires a temporal-contract reason');
   return Scripting.sleep(durationMs);
+}
+
+/**
+ * Runs each scenario, through `around` when it needs something before or after.
+ *
+ * One that fails or hangs does not stop the others.
+ */
+export async function runScenarios(scenarios, around = (scenario) => scenario()) {
+  // At the end, the Shell would fail to stop its helper, which leaves after 30 idle seconds.
+  await Scripting.disableHelperAutoExit();
+  const failures = [];
+  for (const scenario of scenarios) {
+    console.log(`Scenario: ${scenario.name}`);
+    const expired = waitForTiming(SCENARIO_DEADLINE_MS, 'scenario deadline').then(() => {
+      throw new Error('Timed out');
+    });
+    try {
+      await Promise.race([around(scenario), expired]);
+    } catch (error) {
+      failures.push(`${scenario.name}: ${error.message}`);
+    }
+  }
+  if (failures.length > 0) throw new Error(failures.join('\n'));
 }
 
 /**
@@ -170,6 +235,22 @@ export function getAuroraSettings() {
   // Hot reload may remove the extension-local gschemas.compiled. Use the same
   // schema lookup as the extension.
   return ext.stateObj.getSettings();
+}
+
+/** Changes settings, with plain values of the type that each key has. */
+export function changeSettings(values) {
+  const settings = getAuroraSettings();
+  for (const [key, value] of Object.entries(values)) {
+    const type = settings.settings_schema.get_key(key).get_value_type().dup_string();
+    const setter = { b: 'set_boolean', i: 'set_int', s: 'set_string' }[type];
+    settings[setter](key, value);
+  }
+}
+
+/** Imports a module of the running extension, to test the code that ships. */
+export function importAurora(path) {
+  const { dir } = Main.extensionManager.lookup(EXTENSION_UUID);
+  return import(dir.resolve_relative_path(path).get_uri());
 }
 
 export function getAuroraModule(key) {

@@ -4,9 +4,7 @@ import test from 'node:test';
 import {
   createIconWeaveCandidateMetadata,
   isIconWeaveSteamGame,
-  registerIconWeaveWindow,
   scoreIconWeaveCandidate,
-  unregisterIconWeaveWindow,
 } from '~/patches/iconWeaveScoring.ts';
 
 const MIN_MATCH_SCORE = 50;
@@ -24,14 +22,6 @@ test('IconWeave scoring rejects helper classes that only share a generic short t
   });
 
   assert.equal(score, 0);
-});
-
-test('IconWeave registration updates immutably and removes mapped windows', () => {
-  const initial = new Map([[1, 'one.desktop']]);
-  const registered = registerIconWeaveWindow(initial, { windowId: 2, appId: 'two.desktop' });
-  assert.equal(initial.has(2), false);
-  assert.equal(registered.get(2), 'two.desktop');
-  assert.deepEqual([...unregisterIconWeaveWindow(registered, 1)], [[2, 'two.desktop']]);
 });
 
 test('IconWeave scoring keeps exact identity matches strong', () => {

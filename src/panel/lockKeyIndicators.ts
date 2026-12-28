@@ -1,92 +1,49 @@
-import { gettext as _ } from '~/shared/i18n.ts';
-
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
-import type { ExtensionContext } from '~/core/context.ts';
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
-import { logger } from '~/core/logger.ts';
 import { Module } from '~/module.ts';
 
-const LOG_PREFIX = 'LockKeyIndicators';
-const STATUS_AREA_ID = 'aurora-lock-key-indicators';
-
+/** Tells in the panel which lock keys are on. */
 export class LockKeyIndicators extends Module {
-  private _button: PanelMenu.Button | null = null;
-  private _capsLabel: St.Label | null = null;
-  private _numLabel: St.Label | null = null;
-  private _keymap: Clutter.Keymap | null = null;
-  private _lifecycle: LifecycleScope | null = null;
-
-  constructor(context: ExtensionContext) {
-    super(context);
-  }
-
   override enable(): void {
-    this.disable();
-    this._lifecycle = new LifecycleScope();
-
-    this._keymap = this._getKeymap();
-    if (!this._keymap) {
-      logger.warn('Could not read keyboard lock state from Clutter keymap', { prefix: LOG_PREFIX });
-      return;
-    }
-
-    this._button = new PanelMenu.Button(0.0, 'Aurora Lock Key Indicators');
-    this._button.add_style_class_name('aurora-lock-key-indicators');
+    const keymap = global.stage.context.get_backend().get_default_seat().get_keymap();
+    const button = new PanelMenu.Button(0, 'Aurora Lock Key Indicators');
+    this.scope.onDispose(() => button.destroy());
+    button.add_style_class_name('aurora-lock-key-indicators');
 
     const box = new St.BoxLayout({
       style_class: 'aurora-lock-key-indicators-box',
       y_align: Clutter.ActorAlign.CENTER,
     });
+    const caps = createLabel('CAPS');
+    const num = createLabel('NUM');
+    box.add_child(caps);
+    box.add_child(num);
+    button.add_child(box);
 
-    this._capsLabel = this._makeLabel('CAPS');
-    this._numLabel = this._makeLabel('NUM');
-    box.add_child(this._capsLabel);
-    box.add_child(this._numLabel);
-    this._button.add_child(box);
-
-    this._lifecycle.connect(this._keymap, 'state-changed', () => this._sync());
-    this._sync();
-
-    Main.panel.addToStatusArea(STATUS_AREA_ID, this._button, 0, 'right');
+    const sync = (): void => {
+      caps.visible = keymap.get_caps_lock_state();
+      num.visible = keymap.get_num_lock_state();
+      button.visible = caps.visible || num.visible;
+    };
+    this.scope.connect(keymap, 'state-changed', sync);
+    sync();
+    Main.panel.addToStatusArea('aurora-lock-key-indicators', button, 0, 'right');
   }
 
   override disable(): void {
-    this._lifecycle?.dispose();
-    this._lifecycle = null;
-    this._button?.destroy();
-    this._button = null;
-    this._capsLabel = null;
-    this._numLabel = null;
-    this._keymap = null;
+    this.scope.dispose();
   }
+}
 
-  private _getKeymap(): Clutter.Keymap | null {
-    return global.stage.context.get_backend().get_default_seat().get_keymap();
-  }
-
-  private _makeLabel(text: string): St.Label {
-    const label = new St.Label({
-      text,
-      style_class: 'aurora-lock-key-indicator',
-      y_align: Clutter.ActorAlign.CENTER,
-      visible: false,
-    });
-    label.clutter_text.y_align = Clutter.ActorAlign.CENTER;
-    return label;
-  }
-
-  private _sync(): void {
-    if (!this._keymap || !this._capsLabel || !this._numLabel || !this._button) return;
-
-    const capsActive = this._keymap.get_caps_lock_state();
-    const numActive = this._keymap.get_num_lock_state();
-
-    this._capsLabel.visible = capsActive;
-    this._numLabel.visible = numActive;
-    this._button.visible = capsActive || numActive;
-  }
+function createLabel(text: string): St.Label {
+  const label = new St.Label({
+    text,
+    style_class: 'aurora-lock-key-indicator',
+    y_align: Clutter.ActorAlign.CENTER,
+  });
+  label.clutter_text.y_align = Clutter.ActorAlign.CENTER;
+  return label;
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getDockMonitorIndexes, hasDefinedBottom, hasDefinedEdge } from '~/dock/monitorTopology.ts';
+import { getDockMonitorIndexes, hasDefinedEdge } from '~/dock/monitorTopology.ts';
 
 const mon = (x: number, y: number, width: number, height: number) => ({
   x,
@@ -10,38 +10,38 @@ const mon = (x: number, y: number, width: number, height: number) => ({
   height,
 });
 
-test('hasDefinedBottom: single monitor returns true', () => {
-  assert.strictEqual(hasDefinedBottom([mon(0, 0, 1920, 1080)], 0), true);
+test('hasDefinedEdge: single monitor returns true', () => {
+  assert.strictEqual(hasDefinedEdge([mon(0, 0, 1920, 1080)], 0, 'bottom'), true);
 });
 
-test('hasDefinedBottom: monitor with another directly below returns false', () => {
+test('hasDefinedEdge: monitor with another directly below returns false', () => {
   const monitors = [mon(0, 0, 1920, 1080), mon(0, 1080, 1920, 1080)];
-  assert.strictEqual(hasDefinedBottom(monitors, 0), false);
-  assert.strictEqual(hasDefinedBottom(monitors, 1), true);
+  assert.strictEqual(hasDefinedEdge(monitors, 0, 'bottom'), false);
+  assert.strictEqual(hasDefinedEdge(monitors, 1, 'bottom'), true);
 });
 
-test('hasDefinedBottom: side-by-side monitors both return true', () => {
+test('hasDefinedEdge: side-by-side monitors both return true', () => {
   const monitors = [mon(0, 0, 1920, 1080), mon(1920, 0, 1920, 1080)];
-  assert.strictEqual(hasDefinedBottom(monitors, 0), true);
-  assert.strictEqual(hasDefinedBottom(monitors, 1), true);
+  assert.strictEqual(hasDefinedEdge(monitors, 0, 'bottom'), true);
+  assert.strictEqual(hasDefinedEdge(monitors, 1, 'bottom'), true);
 });
 
-test('hasDefinedBottom: monitor with partial-overlap below returns false', () => {
+test('hasDefinedEdge: monitor with partial-overlap below returns false', () => {
   // Second monitor starts at the bottom edge of the first and overlaps in X
   const monitors = [mon(0, 0, 1920, 1080), mon(960, 1080, 960, 1080)];
-  assert.strictEqual(hasDefinedBottom(monitors, 0), false);
+  assert.strictEqual(hasDefinedEdge(monitors, 0, 'bottom'), false);
 });
 
-test('hasDefinedBottom: monitor with non-overlapping X below returns true', () => {
+test('hasDefinedEdge: monitor with non-overlapping X below returns true', () => {
   // Second monitor is below but entirely to the right with no X overlap
   const monitors = [mon(0, 0, 1920, 1080), mon(1920, 1080, 1920, 1080)];
-  assert.strictEqual(hasDefinedBottom(monitors, 0), true);
+  assert.strictEqual(hasDefinedEdge(monitors, 0, 'bottom'), true);
 });
 
-test('hasDefinedBottom: out-of-bounds index returns false', () => {
+test('hasDefinedEdge: out-of-bounds index returns false', () => {
   const monitors = [mon(0, 0, 1920, 1080)];
-  assert.strictEqual(hasDefinedBottom(monitors, -1), false);
-  assert.strictEqual(hasDefinedBottom(monitors, 5), false);
+  assert.strictEqual(hasDefinedEdge(monitors, -1, 'bottom'), false);
+  assert.strictEqual(hasDefinedEdge(monitors, 5, 'bottom'), false);
 });
 
 test('getDockMonitorIndexes: primary-only mode selects only the primary monitor', () => {

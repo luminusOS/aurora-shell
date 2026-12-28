@@ -67,4 +67,4 @@ export const MODULE_CATALOG: readonly ModuleManifest[] = [
   wiggleCursor,
 ];
 
-export type { ModuleManifest, ModuleOption, ModuleOptionChoice } from '~/module.ts';
+export type { ModuleManifest } from '~/module.ts';

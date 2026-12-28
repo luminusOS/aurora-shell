@@ -1,123 +1,69 @@
-import { gettext as _ } from '~/shared/i18n.ts';
 import type Meta from 'gi://Meta';
 
-import type { ExtensionContext } from '~/core/context.ts';
 import { Module } from '~/module.ts';
-import {
-  enforcePipWindow,
-  isPipTitle,
-  restorePipWindow,
-  type PipWindowOwnership,
-  type PipWindowState,
-} from '~/patches/pipWindowPolicy.ts';
+import { isPipTitle } from '~/patches/pipTitle.ts';
+import { watchWindows } from '~/shared/watchWindows.ts';
 
-interface TrackedWindow {
-  ownership: PipWindowOwnership | null;
-  syncing: boolean;
-}
-
-function toWindowState(window: Meta.Window): PipWindowState {
-  return {
-    isAbove: () => window.is_above(),
-    isOnAllWorkspaces: () => window.is_on_all_workspaces(),
-    makeAbove: () => window.make_above(),
-    makeSticky: () => window.stick(),
-    unmakeAbove: () => window.unmake_above(),
-    unmakeSticky: () => window.unstick(),
-  };
+interface OriginalState {
+  above: boolean;
+  sticky: boolean;
 }
 
 /**
- * PipOnTop Module
- *
- * Keeps Picture-in-Picture (PiP) windows above normal windows and visible on
- * every workspace. Mutter preserves their monitor and frame geometry.
+ * Keeps Picture-in-Picture windows above the others and on every workspace. Mutter preserves their
+ * monitor and frame geometry.
  */
 export class PipOnTop extends Module {
-  private readonly _trackedWindows = new Map<Meta.Window, TrackedWindow>();
-
-  constructor(context: ExtensionContext) {
-    super(context);
-  }
+  private readonly _pinnedWindows = new Map<Meta.Window, OriginalState>();
 
   override enable(): void {
-    global.display.connectObject(
-      'window-created',
-      (_display: Meta.Display, window: Meta.Window) => this._trackWindow(window),
-      this,
-    );
-
-    for (const actor of global.get_window_actors()) {
-      const window = actor.meta_window;
-      if (window) this._trackWindow(window);
-    }
+    // Teardowns run in reverse order, so by then nothing pins them again.
+    this.scope.onDispose(() => {
+      for (const window of this._pinnedWindows.keys()) this._unpinWindow(window);
+    });
+    watchWindows(this.scope, (window, scope) => {
+      let isClosing = false;
+      const sync = () => {
+        if (!isClosing) this._syncWindow(window);
+      };
+      scope.connect(window, 'notify::title', sync);
+      scope.connect(window, 'notify::above', sync);
+      scope.connect(window, 'notify::on-all-workspaces', sync);
+      // Mutter takes a closing window off all workspaces, and aborts if it goes back to them.
+      scope.connect(window, 'unmanaging', () => {
+        isClosing = true;
+        this._pinnedWindows.delete(window);
+      });
+      sync();
+    });
   }
 
   override disable(): void {
-    global.display.disconnectObject(this);
-
-    for (const [window, tracked] of this._trackedWindows) {
-      this._restoreWindow(window, tracked);
-      window.disconnectObject(this);
-    }
-    this._trackedWindows.clear();
-  }
-
-  private _trackWindow(window: Meta.Window): void {
-    if (this._trackedWindows.has(window)) return;
-
-    const tracked: TrackedWindow = {
-      ownership: null,
-      syncing: false,
-    };
-    this._trackedWindows.set(window, tracked);
-
-    window.connectObject(
-      'notify::title',
-      () => this._syncWindow(window),
-      'notify::above',
-      () => this._syncWindow(window),
-      'notify::on-all-workspaces',
-      () => this._syncWindow(window),
-      'unmanaged',
-      () => this._trackedWindows.delete(window),
-      this,
-    );
-    this._syncWindow(window);
+    this.scope.dispose();
   }
 
   private _syncWindow(window: Meta.Window): void {
-    const tracked = this._trackedWindows.get(window);
-    if (!tracked || tracked.syncing) return;
-
-    tracked.syncing = true;
-    try {
-      const state = toWindowState(window);
-      if (isPipTitle(window.get_title())) {
-        tracked.ownership = enforcePipWindow(state, tracked.ownership);
-      } else {
-        this._restoreWindowState(state, tracked);
-      }
-    } finally {
-      tracked.syncing = false;
+    if (!isPipTitle(window.get_title())) {
+      this._unpinWindow(window);
+      return;
     }
+
+    if (!this._pinnedWindows.has(window)) {
+      this._pinnedWindows.set(window, {
+        above: window.is_above(),
+        sticky: window.is_on_all_workspaces(),
+      });
+    }
+    if (!window.is_above()) window.make_above();
+    if (!window.is_on_all_workspaces()) window.stick();
   }
 
-  private _restoreWindow(window: Meta.Window, tracked: TrackedWindow): void {
-    if (tracked.syncing) return;
+  private _unpinWindow(window: Meta.Window): void {
+    const original = this._pinnedWindows.get(window);
+    if (!original) return;
 
-    tracked.syncing = true;
-    try {
-      this._restoreWindowState(toWindowState(window), tracked);
-    } finally {
-      tracked.syncing = false;
-    }
-  }
-
-  private _restoreWindowState(state: PipWindowState, tracked: TrackedWindow): void {
-    if (!tracked.ownership) return;
-
-    restorePipWindow(state, tracked.ownership);
-    tracked.ownership = null;
+    this._pinnedWindows.delete(window);
+    if (!original.sticky) window.unstick();
+    if (!original.above && window.is_above()) window.unmake_above();
   }
 }

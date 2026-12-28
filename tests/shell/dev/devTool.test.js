@@ -109,13 +109,13 @@ export async function run() {
   await exerciseTrayIcons(devTool, tray);
   Scripting.scriptEvent('trayIconsToolPassed');
 
-  await exerciseWeatherClock(settings, devTool);
+  await exerciseWeatherClock(runAction, settings);
   Scripting.scriptEvent('weatherClockToolPassed');
 
-  await exerciseCalendarReminders(settings, devTool);
+  await exerciseCalendarReminders(runAction, settings);
   Scripting.scriptEvent('calendarRemindersToolPassed');
 
-  await exerciseDock(settings, devTool);
+  await exerciseDock(runAction, describe);
   Scripting.scriptEvent('dockToolPassed');
 }
 

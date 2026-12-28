@@ -1,33 +1,38 @@
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-export function parseCommandWords(raw: string): string[] | null {
+export type CommandLine = { argv: string[]; environment: Map<string, string> };
+
+function splitWords(raw: string): string[] {
   try {
-    const [ok, words] = GLib.shell_parse_argv(raw);
-    if (ok && words?.[0]) return words;
+    return GLib.shell_parse_argv(raw)[1] || [];
   } catch {
     // GLib rejects incomplete quoting while the command is being edited.
+    return [];
   }
-  return null;
 }
 
-export function parseCustomCommandLine(raw: string) {
-  const words = parseCommandWords(raw);
-  if (!words) return null;
-
+/** Splits a program with its arguments, which variables may precede, as in a shell. */
+export function parseCustomCommandLine(raw: string): CommandLine | null {
+  const words = splitWords(raw);
   const environment = new Map<string, string>();
   for (const [index, word] of words.entries()) {
     if (!word) return null;
 
-    const assignment = /^[A-Za-z_][A-Za-z0-9_]*=/.exec(word);
+    const assignment = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/su.exec(word);
     if (!assignment) return { argv: words.slice(index), environment };
 
-    const prefix = assignment[0];
-    const value = word.slice(prefix.length);
+    const [, name = '', value = ''] = assignment;
     environment.set(
-      prefix.slice(0, -1),
-      value.replace(/^\$HOME(?=\/|$)/, () => GLib.get_home_dir()),
+      name,
+      value.replace(/^\$HOME(?=\/|$)/u, () => GLib.get_home_dir()),
     );
   }
-
   return null;
+}
+
+export function runCommandLine({ argv, environment }: CommandLine): void {
+  const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE });
+  for (const [name, value] of environment) launcher.setenv(name, value, true);
+  launcher.spawnv(argv);
 }

@@ -1,85 +1,118 @@
-/* eslint camelcase: ["error", { properties: "never", allow: ["^script_"] }] */
-
 import Gio from 'gi://Gio';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
-import { EXTENSION_UUID, getAuroraSettings, waitForExtension } from '../support/testUtils.js';
-import { getClipboardModule } from './scenarios/panelEnvironment.js';
+import {
+  capture,
+  getClipboardManager,
+  runClipboardScenarios,
+  setClipboardEnabled,
+} from '../support/clipboard.js';
+import {
+  expect,
+  EXTENSION_UUID,
+  getAuroraSettings,
+  waitForExtension,
+} from '../support/testUtils.js';
 
-const SETTING = 'clipboard-history-link-previews';
+const LINK_PREVIEWS_KEY = 'clipboard-history-link-previews';
 
-export function init() {
-  Scripting.defineScriptEvent(
-    'previewCancellation',
-    'Removing clipboard entries cancels only their own link preview requests',
+let lookups = [];
+
+function listLookups() {
+  return lookups
+    .map(({ host, cancellable }) => (cancellable.is_cancelled() ? `${host}: cancelled` : host))
+    .join();
+}
+
+function expectLookups(expected, action) {
+  expect(listLookups() === expected.join(), `${action}: the lookups are ${listLookups()}`);
+}
+
+async function onlyTheRemovedLinkIsCancelled() {
+  const removed = await capture('https://removed.example/');
+  await capture('https://kept.example/');
+  await capture('https://third.example/');
+  expectLookups(['removed.example.', 'kept.example.'], 'Copying three links');
+
+  getClipboardManager().remove(removed);
+  expectLookups(['removed.example.: cancelled', 'kept.example.'], 'Removing a link');
+
+  await capture('https://removed.example/');
+  expectLookups(
+    ['removed.example.: cancelled', 'kept.example.', 'removed.example.'],
+    'Copying the removed link again',
   );
+
+  getClipboardManager().clear();
+  expectLookups(
+    ['removed.example.', 'kept.example.', 'removed.example.'].map((host) => `${host}: cancelled`),
+    'Clearing the history',
+  );
+}
+
+async function cancelledRequestLeavesTheNextOneAlone() {
+  const manager = getClipboardManager();
+  await capture('https://link.example/');
+  manager.setIncognito(true);
+  manager.setIncognito(false);
+  await capture('text');
+  await capture('https://link.example/');
+  expectLookups(['link.example.: cancelled', 'link.example.'], 'Copying a link again');
+
+  const [cancelled] = lookups;
+  cancelled.answer();
+  await Scripting.waitLeisure();
+  manager.clear();
+  expectLookups(['link.example.: cancelled', 'link.example.: cancelled'], 'Clearing the history');
+}
+
+async function nothingIsRequestedOnceItIsNotAllowed() {
+  const settings = getAuroraSettings();
+  const toggles = {
+    Incognito: async (allowed) => getClipboardManager().setIncognito(!allowed),
+    'Turning the previews off': async (allowed) => settings.set_boolean(LINK_PREVIEWS_KEY, allowed),
+    'Disabling the module': setClipboardEnabled,
+  };
+
+  for (const [action, setAllowed] of Object.entries(toggles)) {
+    lookups = [];
+    await capture('https://link.example/');
+    await setAllowed(false);
+    await setAllowed(true);
+    expectLookups(['link.example.: cancelled'], action);
+    getClipboardManager().clear();
+  }
+
+  settings.set_boolean(LINK_PREVIEWS_KEY, false);
+  lookups = [];
+  await capture('https://link.example/');
+  expectLookups([], 'Copying a link without previews');
+}
+
+/** Looking up a host is the first thing that a request does. */
+async function withoutAnswers(scenario) {
+  const resolver = Gio.Resolver.get_default();
+  lookups = [];
+  resolver.lookup_by_name_with_flags_async = (host, _flags, cancellable, callback) =>
+    lookups.push({ host, cancellable, answer: () => callback(resolver, null) });
+  resolver.lookup_by_name_with_flags_finish = () => [];
+  getAuroraSettings().set_boolean(LINK_PREVIEWS_KEY, true);
+  try {
+    await scenario();
+  } finally {
+    delete resolver.lookup_by_name_with_flags_async;
+    delete resolver.lookup_by_name_with_flags_finish;
+  }
 }
 
 export async function run() {
   await waitForExtension(EXTENSION_UUID);
-  const settings = getAuroraSettings();
-  const previousSetting = settings.get_boolean(SETTING);
-  const clipboard = getClipboardModule();
-  const resolver = Gio.Resolver.get_default();
-  const lookups = [];
-  const pending = new Set();
-
-  resolver.lookup_by_name_with_flags_async = (host, _flags, cancellable, callback) => {
-    const finish = () => {
-      pending.delete(finish);
-      callback(resolver, null);
-    };
-    pending.add(finish);
-    lookups.push({ host, cancellable, finish });
-  };
-  resolver.lookup_by_name_with_flags_finish = () => [];
-
-  try {
-    settings.set_boolean(SETTING, true);
-    clipboard.clearHistory();
-
-    const removed = 'https://removed.example.com/';
-    clipboard.addText(removed);
-    clipboard.addText('https://retained.example.com/');
-    clipboard.addText('https://over-budget.example.com/');
-    const [first, second] = lookups;
-    if (
-      lookups.length !== 2 ||
-      first.host !== 'removed.example.com.' ||
-      second.host !== 'retained.example.com.'
-    )
-      throw new Error('Expected only the two in-flight DNS lookups');
-
-    const id = clipboard._store.entryForText(removed).id;
-    clipboard._onRemove(id);
-    if (!first.cancellable.is_cancelled() || second.cancellable.is_cancelled())
-      throw new Error('Individual deletion must cancel only the removed entry');
-
-    clipboard.addText(removed);
-    const replacement = lookups[2];
-    if (!replacement || replacement.host !== first.host || replacement.cancellable.is_cancelled())
-      throw new Error('An explicitly copied replacement must start its own preview');
-
-    first.finish();
-    await Scripting.waitLeisure();
-    clipboard.clearHistory();
-    if (
-      !second.cancellable.is_cancelled() ||
-      !replacement.cancellable.is_cancelled() ||
-      lookups.length !== 3
-    )
-      throw new Error('Clearing must cancel remaining requests without starting dropped lookups');
-
-    Scripting.scriptEvent('previewCancellation');
-  } finally {
-    for (const finish of pending) finish();
-    delete resolver.lookup_by_name_with_flags_async;
-    delete resolver.lookup_by_name_with_flags_finish;
-    settings.set_boolean(SETTING, previousSetting);
-    clipboard.clearHistory();
-  }
-}
-
-export function script_previewCancellation() {
-  return true;
+  await runClipboardScenarios(
+    [
+      onlyTheRemovedLinkIsCancelled,
+      cancelledRequestLeavesTheNextOneAlone,
+      nothingIsRequestedOnceItIsNotAllowed,
+    ],
+    withoutAnswers,
+  );
 }

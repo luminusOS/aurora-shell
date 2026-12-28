@@ -1,189 +1,125 @@
+import Clutter from 'gi://Clutter';
+import GObject from 'gi://GObject';
+import St from 'gi://St';
+import { ensureActorVisibleInScrollView } from 'resource:///org/gnome/shell/misc/animationUtils.js';
+
+import { ClipboardItem, type EntryActions } from '~/clipboard/clipboardItem.ts';
+import type { ClipboardEntry } from '~/clipboard/clipboardLog.ts';
 import { gettext as _ } from '~/shared/i18n.ts';
 
-import St from 'gi://St';
-import GObject from 'gi://GObject';
-import Clutter from 'gi://Clutter';
+/** The cards of the entries. When one of them has the key focus, it is the selected one. */
+export class ClipboardList extends St.ScrollView {
+  static {
+    GObject.registerClass(this);
+  }
 
-import type { ClipboardEntry } from '~/clipboard/clipboardStore.ts';
-import { ClipboardItem } from '~/clipboard/clipboardItem.ts';
+  selected: ClipboardItem | null = null;
+  private _items: ClipboardItem[] = [];
+  private readonly _box = new St.BoxLayout({
+    style_class: 'aurora-clipboard-list',
+    orientation: Clutter.Orientation.VERTICAL,
+  });
 
-type ListCallbacks = {
-  onActivate: (entry: ClipboardEntry) => void;
-  onRemove: (id: string) => void;
-  onTogglePin: (id: string) => void;
-  scheduleMenuAction: (action: () => void) => void;
-};
+  constructor(private readonly _actions: EntryActions) {
+    super({ x_expand: true, y_expand: true });
+    this.set_child(this._box);
+  }
 
-export const ClipboardList = GObject.registerClass(
-  class ClipboardList extends St.BoxLayout {
-    declare private _callbacks: ListCallbacks;
-    declare private _items: ClipboardItem[];
-    declare private _selectedIndex: number;
-    declare private _emptyState: St.Bin;
-    declare private _emptyTitle: St.Label;
-    declare private _emptyHint: St.Label;
-
-    override _init(callbacks: ListCallbacks): void {
-      super._init({
-        orientation: Clutter.Orientation.VERTICAL,
-        style_class: 'aurora-clipboard-list',
-        x_expand: true,
-        y_expand: true,
-      });
-
-      this._callbacks = callbacks;
-      this._items = [];
-      this._selectedIndex = -1;
-
-      const emptyContent = new St.BoxLayout({
-        orientation: Clutter.Orientation.VERTICAL,
-        style_class: 'aurora-clipboard-empty',
-        x_align: Clutter.ActorAlign.CENTER,
-        y_align: Clutter.ActorAlign.CENTER,
-      });
-      emptyContent.add_child(
-        new St.Icon({
-          icon_name: 'edit-paste-symbolic',
-          icon_size: 32,
-          style_class: 'aurora-clipboard-empty-icon',
-          x_align: Clutter.ActorAlign.CENTER,
-        }),
-      );
-      this._emptyTitle = new St.Label({
-        style_class: 'aurora-clipboard-empty-title',
-        x_align: Clutter.ActorAlign.CENTER,
-      });
-      emptyContent.add_child(this._emptyTitle);
-      this._emptyHint = new St.Label({
-        style_class: 'aurora-clipboard-empty-hint',
-        x_align: Clutter.ActorAlign.CENTER,
-      });
-      this._emptyHint.clutter_text.set_line_wrap(true);
-      emptyContent.add_child(this._emptyHint);
-
-      this._emptyState = new St.Bin({
-        child: emptyContent,
-        x_expand: true,
-        y_expand: true,
-        x_align: Clutter.ActorAlign.FILL,
-        y_align: Clutter.ActorAlign.FILL,
-        visible: false,
-      });
-
-      this.add_child(this._emptyState);
+  /** Replaces the cards. The selection stays on its entry or, without that one, in its place. */
+  setEntries(entries: ClipboardEntry[], searching: boolean): void {
+    let index = 0;
+    if (this.selected) {
+      index = entries.indexOf(this.selected.entry);
+      if (index < 0) index = Math.min(this._items.indexOf(this.selected), entries.length - 1);
     }
 
-    override destroy(): void {
-      for (const item of this._items) item.destroy();
-      this._items = [];
-      super.destroy();
-    }
+    this._box.destroy_all_children();
+    // An open menu closed with its card, which may have selected another one that is now gone too.
+    this.selected = null;
+    this._items = entries.map((entry) => this._createItem(entry));
+    for (const item of this._items) this._box.add_child(item);
 
-    populate(pinned: ClipboardEntry[], history: ClipboardEntry[], query: string): void {
-      for (const item of this._items) item.destroy();
-      this._items = [];
-      this._selectedIndex = -1;
+    const selected = this._items[index];
+    if (selected) this.select(selected);
+    else this._box.add_child(createEmptyState(searching));
+  }
 
-      const hasPinned = pinned.length > 0;
-      const hasHistory = history.length > 0;
+  select(item: ClipboardItem): void {
+    if (item === this.selected) return;
 
-      this._emptyState.visible = !hasPinned && !hasHistory;
-      if (this._emptyState.visible) {
-        if (query) {
-          this._emptyTitle.text = _('No Results');
-          this._emptyHint.text = _('Try a different search.');
-        } else {
-          this._emptyTitle.text = _('Clipboard history is empty');
-          this._emptyHint.text = _('Copy text, links, code, or images to see them here.');
-        }
-      }
+    this.selected?.setSelected(false);
+    this.selected = item;
+    item.setSelected(true);
 
-      this.remove_child(this._emptyState);
+    const focus = global.stage.get_key_focus();
+    if (focus && this.contains(focus)) item.grab_key_focus();
+  }
 
-      if (hasPinned) {
-        for (const entry of pinned) {
-          this._addItem(entry);
-        }
-      }
+  moveSelection(step: number): void {
+    const index = this._items.findIndex((item) => item === this.selected);
+    const item = this._items[index + step];
+    if (item) this._reveal(item);
+  }
 
-      if (hasHistory) {
-        for (const entry of history) {
-          this._addItem(entry);
-        }
-      }
-      this.add_child(this._emptyState);
+  /** Returns whether there is a card to take the key focus. */
+  focusSelected(): boolean {
+    if (!this.selected) return false;
 
-      if (this._items.length > 0) {
-        this._setSelected(0);
-      }
-    }
+    this.selected.grab_key_focus();
+    this._reveal(this.selected);
+    return true;
+  }
 
-    moveFocus(delta: number): void {
-      if (this._items.length === 0) return;
-      const next = Math.max(0, Math.min(this._items.length - 1, this._selectedIndex + delta));
-      this._setSelected(next);
-    }
+  private _reveal(item: ClipboardItem): void {
+    this.select(item);
+    ensureActorVisibleInScrollView(this, item);
+  }
 
-    activateSelected(): void {
-      const item = this.selectedItem;
-      if (!item) return;
+  private _createItem(entry: ClipboardEntry): ClipboardItem {
+    const item = new ClipboardItem(entry, this._actions);
+    item.connect('notify::hover', () => {
+      if (item.hover) this.select(item);
+    });
+    item.connect('key-focus-in', () => {
+      // Scrolling to a card selected by the pointer would put another one below it.
+      if (item !== this.selected) this._reveal(item);
+    });
+    return item;
+  }
+}
 
-      this._callbacks.onActivate(item.entry);
-    }
+function createEmptyState(searching: boolean): St.Widget {
+  const box = new St.BoxLayout({
+    style_class: 'aurora-clipboard-empty',
+    orientation: Clutter.Orientation.VERTICAL,
+    x_align: Clutter.ActorAlign.CENTER,
+    y_align: Clutter.ActorAlign.CENTER,
+    x_expand: true,
+    y_expand: true,
+  });
+  box.add_child(
+    new St.Icon({
+      icon_name: 'edit-paste-symbolic',
+      icon_size: 32,
+      style_class: 'aurora-clipboard-empty-icon',
+    }),
+  );
+  box.add_child(
+    new St.Label({
+      style_class: 'aurora-clipboard-empty-title',
+      text: searching ? _('No Results') : _('Clipboard history is empty'),
+      x_align: Clutter.ActorAlign.CENTER,
+    }),
+  );
 
-    removeSelected(): void {
-      const item = this.selectedItem;
-      if (!item) return;
-
-      this._callbacks.onRemove(item.entry.id);
-    }
-
-    togglePinSelected(): void {
-      const item = this.selectedItem;
-      if (!item) return;
-
-      this._callbacks.onTogglePin(item.entry.id);
-    }
-
-    get selectedItem(): ClipboardItem | null {
-      const item = this._items[this._selectedIndex];
-      if (!item) return null;
-
-      return item;
-    }
-
-    getSelectedEntry(): ClipboardEntry | null {
-      const item = this.selectedItem;
-      if (!item) return null;
-
-      return item.entry;
-    }
-
-    private _addItem(entry: ClipboardEntry): void {
-      const item = new ClipboardItem(entry, this._callbacks);
-      item.connect('clicked', () => this._callbacks.onActivate(entry));
-      item.connect('notify::hover', () => {
-        if (!item.hover) return;
-
-        const index = this._items.indexOf(item);
-        if (index >= 0) this._setSelected(index);
-      });
-      this._items.push(item);
-      this.add_child(item);
-    }
-
-    private _setSelected(index: number): void {
-      if (this._selectedIndex >= 0 && this._selectedIndex < this._items.length) {
-        this._items[this._selectedIndex]!.remove_style_pseudo_class('selected');
-        this._items[this._selectedIndex]!.setActionsVisible(false);
-      }
-      this._selectedIndex = index;
-      if (index >= 0 && index < this._items.length) {
-        this._items[index]!.add_style_pseudo_class('selected');
-        this._items[index]!.setActionsVisible(true);
-      }
-    }
-  },
-);
-
-export type ClipboardList = InstanceType<typeof ClipboardList>;
+  const hint = new St.Label({
+    style_class: 'aurora-clipboard-empty-hint',
+    text: searching
+      ? _('Try a different search.')
+      : _('Copy text, links, code, or images to see them here.'),
+    x_align: Clutter.ActorAlign.CENTER,
+  });
+  hint.clutter_text.line_wrap = true;
+  box.add_child(hint);
+  return box;
+}

@@ -1,7 +1,6 @@
-import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
-import { waitForCondition } from '../../support/testUtils.js';
+import { expect, waitForCondition } from '../../support/testUtils.js';
 
 function actorSignals(root) {
   if (!root) return [];
@@ -84,43 +83,18 @@ export async function exerciseClipboardHistory(runAction, settings, devTool) {
   await Scripting.waitLeisure();
 
   const tool = devTool.clipboard;
-  if (!tool) throw new Error('Clipboard History DevTool section not found');
-
-  const previousEntryCount = tool.entryCount;
+  const { manager } = tool;
+  const { store } = manager;
+  const previousCount = store.search('').length;
   await runAction(tool.key, 'Add 5 Messages');
-  if (tool.entryCount < previousEntryCount + 5)
-    throw new Error('Clipboard History entry count did not increase');
+  expect(store.search('').length === previousCount + 5, 'The messages were not added');
   await runAction(tool.key, 'Open Panel');
+  expect(manager.panel, 'The panel was not opened');
+  manager.panel.destroy();
 
-  await waitForCondition({
-    evaluate: () => tool.isPanelOpen,
-    signals: [[Main.uiGroup, 'child-added']],
-    description: 'Clipboard History panel to open',
-  });
-  if (!tool.isPanelOpen) throw new Error('Clipboard History panel state was not updated');
-
-  const panel = Main.uiGroup
-    .get_children()
-    .find(
-      (actor) => actor.has_style_class_name && actor.has_style_class_name('aurora-clipboard-panel'),
-    );
-  if (panel && panel.close) panel.close();
-
-  const clipboard = tool._getClipboardHistory();
-  const pinnedText = `DevTool pinned regression ${GLib.uuid_string_random()}`;
-  clipboard.addText(pinnedText);
-  clipboard._store.pin(clipboard._store.entryForText(pinnedText).id);
-  const pinnedIds = clipboard._store.getPinned().map(({ id }) => id);
+  const [pinned] = store.search('');
+  store.togglePin(pinned);
   await runAction(tool.key, 'Clear History');
-  if (clipboard._store.getHistory().length !== 0)
-    throw new Error('Clipboard History still has unpinned entries after clear');
-  if (
-    clipboard._store
-      .getPinned()
-      .map(({ id }) => id)
-      .join() !== pinnedIds.join()
-  )
-    throw new Error('Clipboard History did not preserve pinned entries');
-  if (tool.entryCount !== pinnedIds.length)
-    throw new Error('Clipboard History entry count does not match preserved pinned entries');
+  const left = store.search('');
+  expect(left.length === 1 && left[0] === pinned, 'Clearing did not leave only the pinned entry');
 }

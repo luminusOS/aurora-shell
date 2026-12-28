@@ -1,85 +1,45 @@
-export type ClipboardPanelBounds = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
+import type { Rectangle, Size } from '~/shared/geometry.ts';
 
-export function findClipboardPanelMonitorAtPoint(
-  x: number,
-  y: number,
-  monitors: readonly ClipboardPanelBounds[],
-  fallbackMonitorIndex: number,
-): number {
-  const monitorIndex = findMonitorIndexAtPoint(x, y, monitors);
+const WIDTH = 360;
+const HEIGHT = 480;
+const MARGIN = 12;
 
-  return monitorIndex >= 0 ? monitorIndex : fallbackMonitorIndex;
-}
-
-function findMonitorIndexAtPoint(
-  x: number,
-  y: number,
-  monitors: readonly ClipboardPanelBounds[],
-): number {
-  return monitors.findIndex(
-    (monitor) =>
-      x >= monitor.x &&
-      x < monitor.x + monitor.width &&
-      y >= monitor.y &&
-      y < monitor.y + monitor.height,
-  );
-}
-
-export function resolveClipboardPanelMonitor(
-  currentMonitorIndex: number,
-  pointerX: number,
-  pointerY: number,
-  monitors: readonly ClipboardPanelBounds[],
-  fallbackMonitorIndex: number,
-): number {
-  const pointerMonitorIndex = findMonitorIndexAtPoint(pointerX, pointerY, monitors);
-  if (pointerMonitorIndex >= 0) return pointerMonitorIndex;
-
-  if (currentMonitorIndex >= 0 && currentMonitorIndex < monitors.length) return currentMonitorIndex;
-
-  return fallbackMonitorIndex;
-}
-
-export function placeClipboardPanelNearPointer(
-  pointerX: number,
-  pointerY: number,
-  workArea: ClipboardPanelBounds,
-  preferredWidth: number,
-  preferredHeight: number,
-  edgeMargin: number,
-  pointerOffset: number,
-): ClipboardPanelBounds {
-  const width = Math.min(preferredWidth, Math.max(1, workArea.width - edgeMargin * 2));
-  const height = Math.min(preferredHeight, Math.max(1, workArea.height - edgeMargin * 2));
-  const minX = workArea.x + edgeMargin;
-  const minY = workArea.y + edgeMargin;
-  const maxX = workArea.x + workArea.width - width - edgeMargin;
-  const maxY = workArea.y + workArea.height - height - edgeMargin;
-  const rightEdge = workArea.x + workArea.width - edgeMargin;
-  const bottomEdge = workArea.y + workArea.height - edgeMargin;
-  const preferredX =
-    pointerX + pointerOffset + width <= rightEdge
-      ? pointerX + pointerOffset
-      : pointerX - width - pointerOffset;
-  const preferredY =
-    pointerY + pointerOffset + height <= bottomEdge
-      ? pointerY + pointerOffset
-      : pointerY - height - pointerOffset;
-
+/** Places the panel after the pointer or, without room for it, before the pointer. */
+export function placeNearPointer(x: number, y: number, workArea: Rectangle): Rectangle {
+  const { width, height } = fitSize(workArea);
   return {
-    x: clamp(preferredX, minX, maxX),
-    y: clamp(preferredY, minY, maxY),
+    x: placeBeside(x, width, workArea.x, workArea.width),
+    y: placeBeside(y, height, workArea.y, workArea.height),
     width,
     height,
   };
 }
 
-function clamp(value: number, min: number, max: number): number {
-  if (max < min) return min;
-  return Math.max(min, Math.min(max, value));
+/** Places the panel centered below a button of the top bar. */
+export function placeBelow(anchor: Rectangle, workArea: Rectangle): Rectangle {
+  const { width, height } = fitSize(workArea);
+  return {
+    x: keepInside(anchor.x + (anchor.width - width) / 2, width, workArea.x, workArea.width),
+    y: keepInside(anchor.y + anchor.height + MARGIN, height, workArea.y, workArea.height),
+    width,
+    height,
+  };
+}
+
+function fitSize(workArea: Rectangle): Size {
+  return {
+    width: Math.min(WIDTH, workArea.width - 2 * MARGIN),
+    height: Math.min(HEIGHT, workArea.height - 2 * MARGIN),
+  };
+}
+
+function placeBeside(pointer: number, size: number, start: number, length: number): number {
+  const after = pointer + MARGIN;
+  const fits = after + size + MARGIN <= start + length;
+  return keepInside(fits ? after : pointer - MARGIN - size, size, start, length);
+}
+
+function keepInside(position: number, size: number, start: number, length: number): number {
+  const last = start + length - MARGIN - size;
+  return Math.round(Math.max(start + MARGIN, Math.min(position, last)));
 }

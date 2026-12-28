@@ -17,16 +17,18 @@ Aurora Shell adds dock and panel controls, appearance tweaks, window behavior an
 
 ## Modules
 
-Most modules are enabled by default. Auto Theme Switcher, Vela VPN Quick Settings and External Display Brightness are opt-in.
+Most modules are enabled by default. Auto Theme Switcher, Frosted Glass, Vela VPN Quick Settings and External Display Brightness are opt-in.
 
 | Area | Modules |
 | --- | --- |
 | Dock and panel | Dock, Aurora Menu, Power Menu Avatar, Volume Mixer, External Display Brightness, Low Battery Percentage, Lock Key Indicators, Bluetooth Menu, Weather Clock, Calendar Reminders, Tray Icons |
-| Appearance | Theme Changer, Icon Weave, App Search Tooltip, Auto Theme Switcher |
+| Appearance | Theme Changer, Icon Weave, App Search Tooltip, Auto Theme Switcher, Frosted Glass |
 | Behavior | Skip Overview on Login, Pip On Top, Focus Launched Windows, Capture Tools, XWayland Indicator, Vela VPN Quick Settings, Wiggle Cursor |
 | Privacy and clipboard | Privacy, Clipboard History |
 
 Low Battery Percentage shows GNOME's battery percentage while the battery discharges below 30%, and leaves it alone if you already turned it on. Vela VPN Quick Settings routes the Quick Settings VPN toggle through Vela's D-Bus API; its fallback to GNOME Shell's own VPN handling is off by default.
+
+Frosted Glass blurs what is behind the top bar, the dock and, if you want, menus, notifications, on-screen displays and Alt+Tab. It can also show the blurred wallpaper behind the overview. Its styles follow COSMIC's: Frosty, Glassy, or your own thickness and opacity. High contrast makes them opaque, and Power Saver keeps the tint without the blur.
 
 Wiggle Cursor enlarges the pointer to five times its size after a quick shake of the mouse, and returns it to normal shortly after you stop shaking. GNOME Shell 51 draws its cursors from SVG files, so the module redraws the matching file at that size, and leaves cursors that an application supplies itself as they are. It needs the Rsvg typelib. It ignores shaking while a button is held and yields to accessibility magnification.
 

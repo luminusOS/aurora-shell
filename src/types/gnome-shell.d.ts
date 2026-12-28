@@ -8,6 +8,12 @@ declare module '@girs/gnome-shell/ui/popupMenu' {
   }
 }
 
+declare module '@girs/gnome-shell/ui/messageTray' {
+  interface MessageTray {
+    _bannerBin: St.Widget;
+  }
+}
+
 declare module '@girs/gnome-shell/ui/dateMenu' {
   interface ShellWeatherClient {
     available: boolean;

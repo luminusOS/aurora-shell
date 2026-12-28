@@ -38,7 +38,7 @@ If no module appears, inspect the extension state with `gnome-extensions info`. 
 
 The manager requires an enabled GSettings switch and a compatible runtime. The current catalog uses desktop role without manifest capability requirements. On a mobile-only topology, Aurora currently adds a desktop fallback role, so a missing UI usually means an optional dependency or Shell surface is absent rather than role gating.
 
-Weather Clock needs the GNOME Weather schema and usable weather data. Bluetooth, audio, calendar, power-menu, and tray features wait for their corresponding Shell surfaces. Check the dependency in the [module reference](module-reference.md) and the first module-prefixed warning in the journal.
+Weather Clock needs GNOME Weather with a location. Bluetooth, audio, calendar, power-menu, and tray features wait for their corresponding Shell surfaces. Check the dependency in the [module reference](module-reference.md) and the first module-prefixed warning in the journal.
 
 ## Toolbox failures
 
@@ -65,7 +65,7 @@ tesseract --list-langs
 
 ## Vela VPN Quick Settings
 
-The Vela module and its Shell fallback are both disabled by default. The intended path uses Vela's `org.luminus.Vela` D-Bus control service. Without that service, enable “Use GNOME Shell Fallback” or leave the module disabled.
+The Vela module and its Shell fallback are both disabled by default. The intended path uses Vela's `org.luminusos.Vela.Agent.Vpn1` D-Bus control service. Without that service, enable “Use GNOME Shell Fallback” or leave the module disabled.
 
 When Vela cannot be reached, Aurora logs the remote D-Bus error. If “Use GNOME Shell Fallback” is enabled, fallback occurs only for service, owner, method, object, or interface absence. Vela errors from a live API are not hidden by calling Shell's original toggle. Disable the module to restore the unpatched GNOME behavior immediately.
 
@@ -75,7 +75,7 @@ When Vela cannot be reached, Aurora logs the remote D-Bus error. If “Use GNOME
 
 Calibration lives in the Aurora Shell preferences: expand **External Display Brightness** and choose **Monitor calibration → Configure…**. Quick Settings only shows the brightness sliders. The preferences window asks the running Shell for its detected external displays over a session D-Bus interface owned by the extension, so the module must be enabled. Profiles are saved in GSettings, and the Shell applies them as soon as it sees the change. Enter raw integer DDC endpoints, not percentages. **Apply limits** is available once the range is valid. No test sweep is performed. Applying limits changes the slider mapping and reads the current value, without writing brightness. **Pause control** excludes that external display from both individual and master writes without affecting native backlights or other displays.
 
-Profiles are saved in the `external-brightness-calibrations` key and survive logout and reboot. Each one is stored under a SHA-256 of the monitor model (EDID manufacturer, product code and model name), never the EDID or serial number. Every monitor of one model shares one profile, so two monitors of the same model cannot have different limits. A manual range only applies while the monitor reports the maximum it was calibrated against; if the monitor reports another maximum, its control is paused until the range is configured again. **Use reported range** removes the stored profile, including a pause. While Aurora re-detects displays after a monitor or service change, calibrated displays are paused and requests are dropped; the stored profile returns when detection finishes.
+Profiles are saved in the `external-brightness-calibrations` key and survive logout and reboot. Each one is stored under a SHA-256 of the monitor model (EDID manufacturer, product code and model name), never the EDID or serial number. Every monitor of one model shares one profile, so two monitors of the same model cannot have different limits. A manual range only applies while the monitor reports the maximum it was calibrated against; if the monitor reports another maximum, its control is paused until the range is configured again. **Use reported range** removes the stored profile, including a pause. After a monitor or service change, Aurora drops every request to a display until it has detected and read that display again. A slider moved in the meantime returns to the last known brightness.
 
 The master percentage is a position in the approved range, not a measurement of luminance or a promise to match the monitor's own percentage. Reads outside the configured range are clipped for display only; they never trigger corrective writes. Changing a range drops queued requests but cannot undo a command already sent to the service. Neither the service's success status nor an EDID match proves that a hardware range is safe.
 

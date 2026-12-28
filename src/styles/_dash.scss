@@ -4,8 +4,8 @@
   background-color: vars.$aurora-dash-bg;
 }
 
-.aurora-translucent-docks #dash.aurora-dock .dash-background {
-  background-color: rgba(vars.$aurora-dash-bg, 0.76);
+#dash .dash-background.aurora-glass {
+  background-color: rgba(vars.$aurora-dash-bg, 0);
 }
 
 #dash .dash-item-container .show-apps,
@@ -144,8 +144,6 @@
 }
 
 #dash.flush-mode {
-  margin-bottom: 0;
-
   .dash-background,
   .dash-separator {
     margin-bottom: 0;
@@ -161,8 +159,6 @@
 }
 
 #dash.dock-left.flush-mode {
-  margin-left: 0;
-
   .dash-background,
   .dash-separator {
     margin-left: 0;
@@ -174,8 +170,6 @@
 }
 
 #dash.dock-right.flush-mode {
-  margin-right: 0;
-
   .dash-background,
   .dash-separator {
     margin-right: 0;
@@ -199,15 +193,8 @@
   background-color: vars.$aurora-dash-hover-bg;
 }
 
-.aurora-window-preview-popup {
-  .popup-menu-content {
-    padding: 8px;
-  }
-
-  .aurora-window-preview-host {
-    padding: 0;
-    background-color: transparent;
-  }
+.aurora-window-preview-popup .popup-menu-content {
+  padding: 8px;
 }
 
 .aurora-window-preview-list {
@@ -228,10 +215,6 @@
       background-color: vars.$aurora-overview-hover-bg;
     }
   }
-}
-
-.aurora-window-preview-content {
-  padding: 0;
 }
 
 .aurora-window-preview-activate {

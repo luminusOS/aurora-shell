@@ -1,167 +1,217 @@
-/* eslint camelcase: ["error", { properties: "never", allow: ["^script_"] }] */
-
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
+
+import { expect, EXTENSION_UUID, waitForCondition, waitForFrame } from '../../support/testUtils.js';
 import {
-  EXTENSION_UUID,
-  getAuroraModule,
-  getAuroraSettings,
-  waitForCondition,
-  waitForExtension,
-  waitForModuleState,
-} from '../../support/testUtils.js';
+  addApplication,
+  getTray,
+  runTrayScenarios,
+  setTrayEnabled,
+  waitForEmptyTray,
+} from '../../support/tray.js';
+import { BackgroundMonitor, TrayClient } from '../../support/trayClient.js';
 
-const INDICATOR_ID = 'aurora-tray-icons';
-const BG_APPS_TOGGLE_CLASS = 'background-apps-quick-toggle';
+/** It comes with the Shell, so it is always installed. */
+const APP_ID = 'org.gnome.Shell.Extensions';
+const HIDE_KEY = 'tray-icons-hide-bg-quick-settings';
 
-export var METRICS = {};
+const byId = (first, second) => first.localeCompare(second);
 
-export function init() {
-  Scripting.defineScriptEvent('extensionEnabled', 'Extension enabled');
-  Scripting.defineScriptEvent('trayFound', 'Tray indicator found in panel.statusArea');
-  Scripting.defineScriptEvent('bgAppsHidden', 'Background Apps quick settings toggle hidden');
-  Scripting.defineScriptEvent('trayGone', 'Tray indicator absent after disable');
+function waitForIcons(...ids) {
+  const { _icons: icons, _row: row } = getTray();
+  const expected = ids.sort(byId).join();
+  return waitForCondition({
+    evaluate: () => [...icons.keys()].sort(byId).join() === expected,
+    signals: [
+      [row, 'child-added'],
+      [row, 'child-removed'],
+    ],
+    description: `the icons to be ${expected}`,
+  });
 }
 
-/**
- * @param {import('gi://Clutter').Actor | null | undefined} actor
- * @param {string} styleClass
- * @returns {import('gi://Clutter').Actor | null}
- */
-function findActorWithStyleClass(actor, styleClass) {
-  if (!actor) return null;
-  if (actor.has_style_class_name && actor.has_style_class_name(styleClass)) return actor;
+/** Opens the menu of an icon, and returns its items when the application answers. */
+async function openMenu(input, icon) {
+  await input.click(icon, Clutter.BUTTON_SECONDARY);
+  await waitForFrame(() => icon._menu && icon._menu.isOpen, 'the menu to open');
+  return icon._menu._getMenuItems();
+}
 
-  const children = actor.get_children ? actor.get_children() : [];
-  for (const child of children) {
-    const match = findActorWithStyleClass(child, styleClass);
-    if (match) return match;
+function expectCalls(calls, expected) {
+  expect(calls.join() === expected.join(), `The application got ${calls} instead of ${expected}`);
+}
+
+async function iconsLeaveWithTheirApplications() {
+  const brief = new TrayClient({ IconName: 'face-smile-symbolic' });
+  await brief.register();
+  brief.exit();
+
+  const { client: qt } = await addApplication();
+  const { client: appIndicator } = await addApplication({}, '/StatusNotifierItem');
+  await waitForIcons(...[qt, appIndicator].map(({ busName }) => `${busName}/StatusNotifierItem`));
+  qt.exit();
+  await waitForIcons(`${appIndicator.busName}/StatusNotifierItem`);
+  appIndicator.exit();
+  await waitForEmptyTray();
+}
+
+async function iconMayBeAFile() {
+  const { path } = Main.extensionManager.lookup(EXTENSION_UUID);
+  const file = `${path}/icons/hicolor/scalable/status/aurora-shell-menu-symbolic.svg`;
+  const { icon } = await addApplication({ IconName: file });
+  const { gicon } = icon.image;
+  expect(gicon instanceof Gio.FileIcon && gicon.file.get_path() === file, `The icon is ${gicon}`);
+}
+
+async function tooltipMayBeWrong() {
+  const texts = [
+    [['', [], 'Title', 'Description'], 'Description'],
+    [['', [], 'Title', ''], 'Title'],
+    ['Not what the specification asks for', ''],
+  ];
+  for (const [ToolTip, expected] of texts) {
+    const { icon } = await addApplication({ ToolTip });
+    const text = icon.accessible_name || '';
+    expect(text === expected, `The tooltip of ${ToolTip} is "${text}"`);
+    expect(icon.image.gicon, `The tooltip ${ToolTip} hides the icon`);
   }
-
-  return null;
 }
 
-/** @returns {import('gi://Clutter').Actor | null} */
-function findBackgroundAppsToggle() {
-  const quickSettings = Main.panel.statusArea.quickSettings;
-  const items = quickSettings?._backgroundApps?.quickSettingsItems;
-  const directItem = items
-    ? items.find(
-        (item) =>
-          item && item.has_style_class_name && item.has_style_class_name(BG_APPS_TOGGLE_CLASS),
-      )
-    : undefined;
-  if (directItem) return directItem;
+async function clicksReachTheApplication(input) {
+  const { client, icon } = await addApplication();
+  const buttons = [Clutter.BUTTON_PRIMARY, Clutter.BUTTON_MIDDLE, Clutter.BUTTON_SECONDARY];
+  for (const button of buttons) await input.click(icon, button);
+  const { x, y } = icon.get_transformed_extents().get_center();
+  const methods = ['Activate', 'SecondaryActivate', 'ContextMenu'];
+  expectCalls(
+    await client.waitForCalls(3),
+    methods.map((method) => `${method} ${Math.round(x)},${Math.round(y)}`),
+  );
+}
 
-  return findActorWithStyleClass(quickSettings?.menu?._grid, BG_APPS_TOGGLE_CLASS);
+async function menuShowsWhatTheApplicationSays(input) {
+  const menu = [
+    { id: 1, label: '_Open' },
+    { id: 2, label: 'Hidden', visible: false },
+    { id: 3, type: 'separator' },
+    { id: 4, label: 'More', children: [{ id: 5, label: 'Nested', enabled: false }] },
+  ];
+  const { client, icon } = await addApplication({ menu });
+  const items = await openMenu(input, icon);
+  expect(
+    items.map((item) => item.label.text).join() === 'Open,,More',
+    `The menu has ${items.map((item) => item.label.text)}`,
+  );
+  const [nested] = items[2].menu._getMenuItems();
+  expect(nested.label.text === 'Nested' && !nested.sensitive, 'The submenu is not right');
+
+  client.calls.length = 0;
+  await input.click(items[0]);
+  expectCalls(await client.waitForCalls(1), ['Event 1 clicked']);
+
+  client.menu = [{ id: 6, label: 'New' }];
+  const [item, ...others] = await openMenu(input, icon);
+  expect(item.label.text === 'New' && others.length === 0, 'The menu still has its old entries');
+  client.exit();
+  await waitForFrame(() => !icon.reactive, 'the icon to leave');
+  expect(!icon._menu.isOpen, 'The application left, but its menu is still open');
+}
+
+/** Makes this process, and so all the applications of the test, look like a Flatpak. */
+function pretendToBeFlatpak(id) {
+  const { new_for_path: newForPath } = Gio.File;
+  const pid = new Gio.Credentials().get_unix_pid();
+  const contents = new globalThis.TextEncoder().encode(`[Application]\nname=${id}\n`);
+  Gio.File.new_for_path = (path) =>
+    path === `/proc/${pid}/root/.flatpak-info`
+      ? { load_contents_async: async () => [contents] }
+      : newForPath(path);
+  return () => (Gio.File.new_for_path = newForPath);
+}
+
+async function flatpakShowsOneIcon(_input, settings) {
+  const ownIcon = `bg:${APP_ID}`;
+  new BackgroundMonitor().setApps([{ app_id: APP_ID, message: 'Working' }]);
+  await waitForIcons(ownIcon);
+  const stopPretending = pretendToBeFlatpak(APP_ID);
+  try {
+    const { client } = await addApplication();
+    const icon = `${client.busName}/StatusNotifierItem`;
+    await waitForIcons(icon);
+    settings.set_boolean('tray-icons-dedup-bg-apps', false);
+    await waitForIcons(ownIcon, icon);
+    settings.set_boolean('tray-icons-dedup-bg-apps', true);
+    await waitForIcons(icon);
+    client.exit();
+    await waitForIcons(ownIcon);
+  } finally {
+    stopPretending();
+  }
+}
+
+async function quickSettingsHidesBackgroundApps(_input, settings) {
+  const [toggle] = Main.panel.statusArea.quickSettings._backgroundApps.quickSettingsItems;
+  const waitForToggle = (visible, description) =>
+    waitForCondition({
+      evaluate: () => toggle.visible === visible,
+      signals: [[toggle, 'notify::visible']],
+      description,
+    });
+
+  const monitor = new BackgroundMonitor();
+  settings.set_boolean(HIDE_KEY, false);
+  monitor.setApps([{ app_id: APP_ID }]);
+  await waitForToggle(true, 'the Shell to show its toggle');
+  settings.set_boolean(HIDE_KEY, true);
+  await waitForToggle(false, 'the option to hide the toggle');
+  toggle._syncVisibility();
+  expect(!toggle.visible, 'The Shell can show the toggle again');
+  await setTrayEnabled(false);
+  expect(toggle.visible, 'The toggle is still hidden without the module');
+}
+
+function isWatcherRunning() {
+  const reply = Gio.DBus.session.call_sync(
+    'org.freedesktop.DBus',
+    '/org/freedesktop/DBus',
+    'org.freedesktop.DBus',
+    'NameHasOwner',
+    new GLib.Variant('(s)', ['org.kde.StatusNotifierWatcher']),
+    null,
+    Gio.DBusCallFlags.NONE,
+    -1,
+    null,
+  );
+  return reply.deepUnpack()[0];
+}
+
+async function nothingIsLeftWithoutTheModule(input) {
+  const { icon } = await addApplication({ menu: [{ id: 1, label: 'Entry' }] });
+  await openMenu(input, icon);
+  await setTrayEnabled(false);
+  expect(!getTray(), 'The tray is still in the panel');
+  expect(!isWatcherRunning(), 'Applications still find a tray');
+  expect(Main.modalCount === 0, 'A menu still has the input');
+  const left = Main.uiGroup
+    .get_children()
+    .filter(({ style_class: styleClass }) => styleClass && styleClass.includes('aurora-tray'));
+  expect(left.length === 0, `These actors were left: ${left}`);
+
+  await setTrayEnabled(true);
+  await addApplication();
 }
 
 export async function run() {
-  const extension = await waitForExtension(EXTENSION_UUID);
-  Scripting.scriptEvent('extensionEnabled');
-  const settings = getAuroraSettings();
-  const originalModuleEnabled = settings.get_boolean('module-tray-icons');
-  const originalHideBgQuickSettings = settings.get_boolean('tray-icons-hide-bg-quick-settings');
-
-  try {
-    settings.set_boolean('module-tray-icons', true);
-    await waitForModuleState(settings, 'module-tray-icons', 'tray-icons', true);
-    const trayIndicator = await waitForCondition({
-      evaluate: () => Main.panel.statusArea[INDICATOR_ID],
-      signals: [[Main.panel._rightBox, 'child-added']],
-      description: `"${INDICATOR_ID}" indicator to join the panel`,
-    });
-
-    const trayIconsModule = getAuroraModule('tray-icons');
-    const absoluteIconPath = GLib.build_filenamev([
-      extension.path,
-      'icons',
-      'hicolor',
-      'scalable',
-      'status',
-      'aurora-shell-menu-symbolic.svg',
-    ]);
-    const absoluteIcon = trayIconsModule._sniHost._resolveIcon({
-      g_name: ':test.absolute-icon',
-      g_object_path: '/StatusNotifierItem',
-      get_cached_property(name) {
-        if (name === 'Status') return new GLib.Variant('s', 'Active');
-        if (name === 'IconName') return new GLib.Variant('s', absoluteIconPath);
-        if (name === 'IconThemePath') return new GLib.Variant('s', '');
-        return null;
-      },
-    });
-    if (!(absoluteIcon instanceof Gio.FileIcon))
-      throw new Error('Absolute SNI IconName did not resolve to a file icon');
-    if (absoluteIcon.get_file().get_path() !== absoluteIconPath)
-      throw new Error('Absolute SNI IconName resolved to the wrong file');
-
-    Scripting.scriptEvent('trayFound');
-
-    settings.set_boolean('tray-icons-hide-bg-quick-settings', true);
-    await Scripting.waitLeisure();
-
-    const bgAppsToggle = findBackgroundAppsToggle();
-    if (!bgAppsToggle) throw new Error(`"${BG_APPS_TOGGLE_CLASS}" not found in Quick Settings`);
-
-    bgAppsToggle.visible = true;
-    await Scripting.waitLeisure();
-
-    if (bgAppsToggle.visible)
-      throw new Error('Background Apps quick settings toggle remained visible');
-
-    Scripting.scriptEvent('bgAppsHidden');
-
-    settings.set_boolean('tray-icons-hide-bg-quick-settings', false);
-    await Scripting.waitLeisure();
-
-    if (trayIndicator._bgAppsToggle)
-      throw new Error(
-        'Background Apps quick settings toggle was not released after disabling option',
-      );
-
-    settings.set_boolean('module-tray-icons', false);
-    await Scripting.waitLeisure();
-
-    const afterDisable = Main.panel.statusArea[INDICATOR_ID];
-    if (afterDisable)
-      throw new Error(`"${INDICATOR_ID}" still present in panel.statusArea after disable`);
-
-    Scripting.scriptEvent('trayGone');
-  } finally {
-    settings.set_boolean('tray-icons-hide-bg-quick-settings', originalHideBgQuickSettings);
-    settings.set_boolean('module-tray-icons', originalModuleEnabled);
-    await Scripting.waitLeisure();
-  }
-}
-
-let _extensionEnabled = false;
-let _trayFound = false;
-let _bgAppsHidden = false;
-let _trayGone = false;
-
-export function script_extensionEnabled() {
-  _extensionEnabled = true;
-}
-
-export function script_trayFound() {
-  _trayFound = true;
-}
-
-export function script_bgAppsHidden() {
-  _bgAppsHidden = true;
-}
-
-export function script_trayGone() {
-  _trayGone = true;
-}
-
-export function finish() {
-  if (!_extensionEnabled) throw new Error('Extension was not found or not enabled');
-  if (!_trayFound) throw new Error('Tray indicator was not found in panel.statusArea after enable');
-  if (!_bgAppsHidden) throw new Error('Background Apps quick settings toggle was not hidden');
-  if (!_trayGone)
-    throw new Error('Tray indicator was not removed from panel.statusArea after disable');
+  await runTrayScenarios([
+    iconsLeaveWithTheirApplications,
+    iconMayBeAFile,
+    tooltipMayBeWrong,
+    clicksReachTheApplication,
+    menuShowsWhatTheApplicationSays,
+    flatpakShowsOneIcon,
+    quickSettingsHidesBackgroundApps,
+    nothingIsLeftWithoutTheModule,
+  ]);
 }

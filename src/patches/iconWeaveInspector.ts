@@ -1,22 +1,24 @@
+import type Gio from 'gi://Gio';
 import type GioUnix from 'gi://GioUnix';
-import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
-import { createManagedSource } from '~/core/mainLoop.ts';
+import { watchWindows } from '~/shared/watchWindows.ts';
 
 import {
   createIconWeaveCandidateMetadata,
   scoreIconWeaveCandidate,
   type IconWeaveCandidateMetadata,
 } from './iconWeaveScoring.ts';
-import type { NativeWindowAppResolver } from './iconWeavePatches.ts';
 import { createIconWeaveResolutionKey, type IconWeaveWindowRegistry } from './iconWeaveRegistry.ts';
 
-const WINDOW_INSPECT_DELAY_MS = 500;
 const MIN_MATCH_SCORE = 50;
+
+/** Toolkits may set a provisional title first. Later ones describe what the window shows. */
+const IDENTIFYING_TITLES = 2;
+
 const LOG_PREFIX = 'IconWeave';
 
 const BLACKLISTED_PREFIXES = [
@@ -28,6 +30,8 @@ const BLACKLISTED_PREFIXES = [
   'google-chrome',
 ];
 
+const GENERIC_STEAM_APPS = ['steam.desktop', 'com.valvesoftware.steam.desktop'];
+
 const ALLOWED_WINDOW_TYPES = [
   Meta.WindowType.NORMAL,
   Meta.WindowType.DIALOG,
@@ -36,320 +40,154 @@ const ALLOWED_WINDOW_TYPES = [
 
 type IconWeaveInspectorOptions = {
   registry: IconWeaveWindowRegistry;
-  resolveNativeWindowApp: NativeWindowAppResolver;
+  resolveNativeWindowApp: (window: Meta.Window) => Shell.App | null;
   onMappingChanged: () => void;
 };
 
+/** Finds the application of the windows that the Shell cannot associate with one. */
 export class IconWeaveInspector {
-  private _lifecycle = new LifecycleScope();
-  private _windowScopes = new Map<any, LifecycleScope>();
-  private _titleScopes = new Map<any, LifecycleScope>();
-  private _candidateMetadata = new Map<string, IconWeaveCandidateMetadata>();
+  private readonly _candidateMetadata = new Map<string, IconWeaveCandidateMetadata>();
 
-  constructor(private _options: IconWeaveInspectorOptions) {}
-
-  start(): void {
-    this._lifecycle.connect(global.display, 'window-created', (_display: any, window: any) => {
-      this._schedule(window);
-    });
-    this._lifecycle.connect(Shell.AppSystem.get_default(), 'installed-changed', () => {
-      this._handleInstalledChanged();
-    });
-  }
-
-  destroy(): void {
-    this._lifecycle.dispose();
-
-    for (const scope of this._titleScopes.values()) {
-      scope.dispose();
-    }
-    this._titleScopes.clear();
-
-    for (const scope of this._windowScopes.values()) {
-      scope.dispose();
-    }
-    this._windowScopes.clear();
-    this._candidateMetadata.clear();
-  }
-
-  private _schedule(window: any): void {
-    if (!ALLOWED_WINDOW_TYPES.includes(window.get_window_type())) return;
-
-    const scope = new LifecycleScope();
-    this._windowScopes.set(window, scope);
-    scope.connect(window, 'unmanaged', () => this._removeWindow(window));
-
-    this._matchWindow(window);
-
-    const actor = window.get_compositor_private();
-    if (actor) {
-      this._inspectAfterFirstFrame(window, actor, scope);
-      return;
-    }
-
-    const idle = createManagedSource(scope);
-    idle.replace(() =>
-      GLib.timeout_add(GLib.PRIORITY_HIGH, 0, () => {
-        idle.complete();
-
-        const compositorActor = window.get_compositor_private();
-        if (compositorActor) {
-          this._inspectAfterFirstFrame(window, compositorActor, scope);
-        } else {
-          this._inspectAfterDelay(window, scope);
-        }
-
-        return GLib.SOURCE_REMOVE;
-      }),
+  constructor(
+    scope: LifecycleScope,
+    private readonly _options: IconWeaveInspectorOptions,
+  ) {
+    watchWindows(scope, (window, windowScope) => this._watchWindow(window, windowScope));
+    scope.connect(Shell.AppSystem.get_default(), 'installed-changed', () =>
+      this._handleInstalledChanged(),
     );
+  }
+
+  /** Wayland clients announce each part of the identity of a window only after creating it. */
+  private _watchWindow(window: Meta.Window, scope: LifecycleScope): void {
+    const match = () => this._matchWindow(window);
+
+    // The Shell answers to these signals too, and only then has the new application.
+    for (const signal of ['notify::wm-class', 'notify::gtk-application-id'] as const) {
+      const id = window.connect_after(signal, match);
+      scope.onDispose(() => window.disconnect(id));
+    }
+
+    let titles = 0;
+    scope.connect(window, 'notify::title', () => {
+      titles++;
+      if (titles <= IDENTIFYING_TITLES) match();
+    });
+    scope.connect(window, 'unmanaged', () => this._options.registry.remove(window));
+    match();
   }
 
   private _handleInstalledChanged(): void {
+    const { registry } = this._options;
+    const previousApps = new Set(registry.mappings.values());
+    registry.clear();
     this._candidateMetadata.clear();
-    this._options.registry.clearResolutions();
+    if (previousApps.size > 0) this._announceChange(...previousApps);
 
-    const previousApps = new Set<any>();
-    for (const [window, app] of this._options.registry.mappings) {
-      previousApps.add(app);
-      this._options.registry.remove(window);
-    }
-    if (previousApps.size > 0) {
-      this._options.onMappingChanged();
-      Shell.WindowTracker.get_default().emit('tracked-windows-changed');
-      for (const app of previousApps) app.emit('windows-changed');
-    }
-
-    for (const window of this._windowScopes.keys()) this._matchWindow(window);
+    for (const window of global.display.list_all_windows()) this._matchWindow(window);
   }
 
-  private _removeWindow(window: any): void {
-    this._options.registry.remove(window);
-
-    this._titleScopes.get(window)?.dispose();
-    this._titleScopes.delete(window);
-
-    const scope = this._windowScopes.get(window);
-    this._windowScopes.delete(window);
-    scope?.dispose();
-  }
-
-  private _inspectAfterFirstFrame(window: any, actor: any, scope: LifecycleScope): void {
-    const timeout = createManagedSource(scope);
-    let inspected = false;
-
-    scope.connect(actor, 'first-frame', () => {
-      if (inspected) return;
-
-      inspected = true;
-      timeout.clear();
-      this._matchWindow(window);
-    });
-    scope.connect(actor, 'destroy', () => {
-      inspected = true;
-      timeout.clear();
-    });
-
-    timeout.replace(() =>
-      GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, WINDOW_INSPECT_DELAY_MS, () => {
-        timeout.complete();
-
-        if (!inspected) {
-          inspected = true;
-          this._matchWindow(window);
-        }
-
-        return GLib.SOURCE_REMOVE;
-      }),
-    );
-  }
-
-  private _inspectAfterDelay(window: any, scope: LifecycleScope): void {
-    const timeout = createManagedSource(scope);
-    timeout.replace(() =>
-      GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, WINDOW_INSPECT_DELAY_MS, () => {
-        timeout.complete();
-        this._matchWindow(window);
-        return GLib.SOURCE_REMOVE;
-      }),
-    );
-  }
-
-  private _matchWindow(window: any): void {
-    const wmClass: string = window.get_wm_class() || '';
-    const appId: string = window.get_gtk_application_id() || '';
-
-    if (!wmClass && !appId) {
-      this._waitForTitle(window);
-      return;
-    }
-
-    const currentApp = this._options.resolveNativeWindowApp(window);
-    if (this._isValidApp(currentApp) && !this._isGenericSteamApp(currentApp)) return;
-    if (wmClass.toLowerCase() === appId.toLowerCase()) return;
-
-    const tracker = Shell.WindowTracker.get_default();
-    const title: string = window.get_title() || '';
-    const resolutionKey = createIconWeaveResolutionKey(wmClass, appId, title);
-
-    if (this._options.registry.hasResolved(resolutionKey)) {
-      const resolvedId = this._options.registry.getResolvedApp(resolutionKey);
-      if (resolvedId) {
-        const app = Shell.AppSystem.get_default().lookup_app(resolvedId);
-        if (app) {
-          this._applyMapping(window, app, tracker);
-          return;
-        }
-
-        this._options.registry.removeResolution(resolutionKey);
-      } else {
-        return;
-      }
-    }
-
-    logger.log(`untracked window: title="${title}" wm_class="${wmClass}" app_id="${appId}"`, {
-      prefix: LOG_PREFIX,
-    });
-
-    const appSystem = Shell.AppSystem.get_default();
-    const deterministic = this._deterministicMatch(appSystem, wmClass, appId, title);
-    if (deterministic) {
-      logger.log(`deterministic match found: ${deterministic.get_id()} — applying`, {
-        prefix: LOG_PREFIX,
-      });
-      this._applyMapping(window, deterministic, tracker);
-      this._options.registry.setResolvedApp(resolutionKey, deterministic.get_id());
-      return;
-    }
-
-    if (!title) {
-      this._waitForTitle(window);
-      return;
-    }
-
-    const candidate = this._heuristicMatch(appSystem, wmClass, appId, title);
-    if (candidate) {
-      logger.log(`heuristic match found: ${candidate.get_id()} — applying`, {
-        prefix: LOG_PREFIX,
-      });
-      this._applyMapping(window, candidate, tracker);
-      this._options.registry.setResolvedApp(resolutionKey, candidate.get_id());
-    } else {
-      logger.log(`no candidate found for wm_class="${wmClass}"`, { prefix: LOG_PREFIX });
-      this._options.registry.setResolvedApp(resolutionKey, null);
-    }
-  }
-
-  private _applyMapping(window: any, app: any, tracker: any, notifyApp = true): void {
-    this._options.registry.map(window, app);
+  private _announceChange(...apps: Shell.App[]): void {
     this._options.onMappingChanged();
-    tracker.emit('tracked-windows-changed');
-    if (notifyApp) {
-      app.emit('windows-changed');
+    Shell.WindowTracker.get_default().emit('tracked-windows-changed');
+    for (const app of apps) app.emit('windows-changed');
+  }
+
+  private _matchWindow(window: Meta.Window): void {
+    if (!ALLOWED_WINDOW_TYPES.includes(window.get_window_type())) return;
+
+    const { registry, resolveNativeWindowApp } = this._options;
+    const mappedApp = registry.mappings.get(window);
+    const nativeApp = resolveNativeWindowApp(window);
+    if (nativeApp && !isPlaceholderApp(nativeApp)) {
+      if (mappedApp) {
+        registry.remove(window);
+        this._announceChange(mappedApp, nativeApp);
+      }
+      return;
     }
+
+    const app = this._resolveApp(window);
+    if (!app || app === mappedApp) return;
+
+    registry.map(window, app);
+    this._announceChange(app, ...(mappedApp ? [mappedApp] : []));
   }
 
-  private _waitForTitle(window: any): void {
-    if (this._titleScopes.has(window)) return;
+  private _resolveApp(window: Meta.Window): Shell.App | null {
+    const wmClass = window.get_wm_class() || '';
+    const appId = window.get_gtk_application_id() || '';
+    const title = window.get_title() || '';
+    if (wmClass.toLowerCase() === appId.toLowerCase()) return null;
+    if (BLACKLISTED_PREFIXES.some((prefix) => wmClass.toLowerCase().startsWith(prefix)))
+      return null;
 
-    const titleScope = new LifecycleScope();
-    this._titleScopes.set(window, titleScope);
-    titleScope.connect(window, 'notify::title', () => {
-      this._titleScopes.delete(window);
-      titleScope.dispose();
-      this._matchWindow(window);
-    });
-    titleScope.connect(window, 'unmanaged', () => {
-      this._titleScopes.delete(window);
-      titleScope.dispose();
-    });
+    const { registry } = this._options;
+    const key = createIconWeaveResolutionKey(wmClass, appId, title);
+    const resolvedId = registry.getResolvedApp(key);
+    if (resolvedId === null) return null;
+    if (resolvedId) return Shell.AppSystem.get_default().lookup_app(resolvedId);
+
+    let app = this._findByIdentity([title, appId, wmClass]);
+    if (!app && title) app = this._findBestCandidate(wmClass, appId, title);
+    if (app || title) registry.setResolvedApp(key, app && app.get_id());
+
+    logger.log(
+      `title="${title}" wm_class="${wmClass}" app_id="${appId}": ${app ? app.get_id() : 'no match'}`,
+      { prefix: LOG_PREFIX },
+    );
+    return app;
   }
 
-  private _isValidApp(app: any): boolean {
-    if (!app) return false;
-
-    const id: string = app.get_id() || '';
-    return id.length > 0 && !id.startsWith('window:');
-  }
-
-  private _isGenericSteamApp(app: any): boolean {
-    if (!app) return false;
-
-    const id: string = app.get_id() || '';
-    const lowerId = id.toLowerCase();
-    return lowerId === 'steam.desktop' || lowerId === 'com.valvesoftware.steam.desktop';
-  }
-
-  private _deterministicMatch(appSystem: any, wmClass: string, appId: string, title: string): any {
-    if (this._isBlacklisted(wmClass)) return null;
-
-    const identities = [title, appId, wmClass].filter(Boolean);
-    const candidates = identities.flatMap((identity) => [
-      `${identity}.desktop`,
-      `${identity.toLowerCase()}.desktop`,
-    ]);
-
-    for (const id of candidates) {
-      const app = appSystem.lookup_app(id);
+  private _findByIdentity(identities: string[]): Shell.App | null {
+    const appSystem = Shell.AppSystem.get_default();
+    for (const identity of identities.filter(Boolean)) {
+      const app =
+        appSystem.lookup_app(`${identity}.desktop`) ||
+        appSystem.lookup_app(`${identity.toLowerCase()}.desktop`);
       if (app) return app;
     }
 
     return null;
   }
 
-  private _heuristicMatch(appSystem: any, wmClass: string, appId: string, title: string): any {
-    if (this._isBlacklisted(wmClass)) return null;
-
-    let bestApp: any = null;
-    let bestScore = 0;
+  private _findBestCandidate(wmClass: string, appId: string, title: string): Shell.App | null {
+    const appSystem = Shell.AppSystem.get_default();
+    let bestApp: Shell.App | null = null;
+    let bestScore = MIN_MATCH_SCORE - 1;
 
     for (const appInfo of appSystem.get_installed()) {
       const id = appInfo.get_id();
-      if (!id) continue;
-
-      const app = appSystem.lookup_app(id);
+      const app = id && appSystem.lookup_app(id);
       if (!app) continue;
 
       const candidate = this._getCandidateMetadata(appInfo, id);
-      const score = this._scoreCandidate(candidate, wmClass, appId, title);
+      const score = scoreIconWeaveCandidate({ candidate, wmClass, appId, title });
       if (score <= bestScore) continue;
 
       bestScore = score;
       bestApp = app;
     }
 
-    if (bestScore < MIN_MATCH_SCORE) return null;
-
-    logger.log(`heuristic match score=${bestScore}: ${bestApp.get_id()}`, {
-      prefix: LOG_PREFIX,
-    });
     return bestApp;
   }
 
-  private _isBlacklisted(wmClass: string): boolean {
-    const normalizedClass = wmClass.toLowerCase();
-    return BLACKLISTED_PREFIXES.some((prefix) => normalizedClass.startsWith(prefix));
-  }
-
-  private _getCandidateMetadata(appInfo: any, id: string): IconWeaveCandidateMetadata {
+  private _getCandidateMetadata(appInfo: Gio.AppInfo, id: string): IconWeaveCandidateMetadata {
     const cached = this._candidateMetadata.get(id);
     if (cached) return cached;
 
-    const desktopInfo = appInfo as GioUnix.DesktopAppInfo;
     const metadata = createIconWeaveCandidateMetadata(
       id,
-      String(appInfo.get_name() || ''),
-      desktopInfo.get_string('Exec') || '',
+      appInfo.get_name(),
+      (appInfo as GioUnix.DesktopAppInfo).get_string('Exec') || '',
     );
     this._candidateMetadata.set(id, metadata);
     return metadata;
   }
+}
 
-  private _scoreCandidate(
-    candidate: IconWeaveCandidateMetadata,
-    wmClass: string,
-    appId: string,
-    title: string,
-  ): number {
-    return scoreIconWeaveCandidate({ candidate, wmClass, appId, title });
-  }
+/** The Shell gives windows without an application, and every Steam game, a generic one. */
+function isPlaceholderApp(app: Shell.App): boolean {
+  const id = app.get_id();
+  return id.startsWith('window:') || GENERIC_STEAM_APPS.includes(id.toLowerCase());
 }

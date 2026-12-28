@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 import {
+  findTooltip,
   waitForActorState,
   waitForCondition,
   EXTENSION_UUID,
@@ -17,7 +18,6 @@ const CANVAS_CLASS = 'capture-tools-canvas';
 const WIDTH_SLIDER_CLASS = 'capture-tools-width-slider';
 const COLOR_BUTTON_CLASS = 'capture-tools-ring-button';
 const OCR_BUTTON_CLASS = 'capture-tools-native-ocr-button';
-const OCR_TOOLTIP_CLASS = 'capture-tools-ocr-tooltip';
 const OCR_PANEL_CLASS = 'capture-tools-ocr-panel';
 const OCR_COPY_BUTTON_CLASS = 'capture-tools-ocr-copy-button';
 const OCR_SEARCH_BUTTON_CLASS = 'capture-tools-ocr-search-button';
@@ -45,6 +45,12 @@ function resolvedIconPath(button) {
   const path = file.get_path();
   if (!path) throw new Error('Icon was not resolved to a theme file');
   return path;
+}
+
+function selectionEnded(ui, toolbar) {
+  ui._areaSelector.emit('drag-ended');
+  // Reading the allocation applies the layout right away.
+  toolbar.get_allocation_box();
 }
 
 function actorsOverlap(first, second) {
@@ -104,7 +110,6 @@ export async function run() {
   const canvases = findActors(ui, CANVAS_CLASS);
   const widthSliders = findActors(ui, WIDTH_SLIDER_CLASS);
   const ocrButtons = findActors(ui, OCR_BUTTON_CLASS);
-  const ocrTooltips = findActors(ui, OCR_TOOLTIP_CLASS);
   const ocrPanels = findActors(ui, OCR_PANEL_CLASS);
   const ocrCopyButtons = findActors(ui, OCR_COPY_BUTTON_CLASS);
   const ocrSearchButtons = findActors(ui, OCR_SEARCH_BUTTON_CLASS);
@@ -112,7 +117,6 @@ export async function run() {
   if (canvases.length !== 1) throw new Error('Capture canvas was not attached exactly once');
   if (widthSliders.length !== 1) throw new Error('Annotation width slider is missing');
   if (ocrButtons.length !== 1) throw new Error('Native OCR button is missing');
-  if (ocrTooltips.length !== 3) throw new Error('OCR action tooltips are missing');
   if (ocrPanels.length !== 1 || ocrCopyButtons.length !== 1 || ocrSearchButtons.length !== 1)
     throw new Error('OCR result actions are missing');
   if (
@@ -126,14 +130,13 @@ export async function run() {
   if (!resolvedIconPath(ocrSearchButtons[0]).endsWith('/system-search-symbolic.svg'))
     throw new Error('OCR web search action does not use the themed search icon');
   for (const button of [ocrButtons[0], ocrCopyButtons[0], ocrSearchButtons[0]]) {
-    if (!ocrTooltips.some((tooltip) => tooltip._anchor === button))
-      throw new Error('An OCR action is missing its tooltip');
+    if (!findTooltip(ui, button)) throw new Error('An OCR action is missing its tooltip');
   }
   const toolbar = toolbars[0];
   const canvas = canvases[0];
   const widthSlider = widthSliders[0];
   const ocrButton = ocrButtons[0];
-  const ocrButtonTooltip = ocrTooltips.find((tooltip) => tooltip._anchor === ocrButton);
+  const ocrButtonTooltip = findTooltip(ui, ocrButton);
   const dragHandle = findActors(toolbar, DRAG_HANDLE_CLASS)[0];
   const selectionButton = findActors(toolbar, SELECTION_TOOL_CLASS)[0];
   const pointerButton = findActors(toolbar, POINTER_TOOL_CLASS)[0];
@@ -187,8 +190,6 @@ export async function run() {
   });
   if (!toolbar.visible) throw new Error('Capture toolbar is hidden after opening ScreenshotUI');
   if (!toolbar.mapped) throw new Error('Capture toolbar is not mapped after opening ScreenshotUI');
-  if (![toolbar.translation_x, toolbar.translation_y].every(Number.isFinite))
-    throw new Error('Capture toolbar produced a non-finite translation');
   if (!toolbar.has_style_class_name('screenshot-ui-panel'))
     throw new Error('Capture toolbar does not use the native screenshot panel styling');
 
@@ -221,7 +222,7 @@ export async function run() {
   ui._areaSelector._lastX = primaryMonitor.x + primaryMonitor.width - 1;
   ui._areaSelector._lastY = primaryMonitor.y + primaryMonitor.height - 1;
   ui._areaSelector._updateSelectionRect();
-  ui._areaSelector.emit('drag-ended');
+  selectionEnded(ui, toolbar);
   if (actorsOverlap(toolbar, ui._panel))
     throw new Error('Capture toolbar overlaps the native screenshot controls');
   [
@@ -249,7 +250,7 @@ export async function run() {
     ui._areaSelector._lastX = externalMonitor.x + Math.floor((externalMonitor.width * 3) / 4);
     ui._areaSelector._lastY = externalMonitor.y + Math.floor((externalMonitor.height * 3) / 4);
     ui._areaSelector._updateSelectionRect();
-    ui._areaSelector.emit('drag-ended');
+    selectionEnded(ui, toolbar);
     const [externalToolbarX, externalToolbarY] = toolbar.get_transformed_position();
     if (
       externalToolbarX < externalMonitor.x ||
@@ -301,7 +302,7 @@ export async function run() {
   }
   ocrPanels[0].show();
   for (const button of [ocrCopyButtons[0], ocrSearchButtons[0]]) {
-    const tooltip = ocrTooltips.find((candidate) => candidate._anchor === button);
+    const tooltip = findTooltip(ui, button);
     if (!tooltip) throw new Error('OCR result action tooltip was not created');
     button.set_hover(true);
     await waitForActorState(tooltip, (actor) => actor.visible && actor.opacity === 255, {
@@ -332,11 +333,11 @@ export async function run() {
   const freehandButton = findActors(toolbar, FREEHAND_TOOL_CLASS)[0];
   freehandButton.emit('clicked', freehandButton);
   if (!canvas.reactive) throw new Error('Drawing tool did not activate the capture canvas');
-  canvas._drawingStateChanged(true);
+  canvas._callbacks.drawingChanged(true);
   await waitForControlsOpacity([toolbar, ui._panel, ui._closeButton], 100);
   if (toolbar.opacity !== 100 || ui._panel.opacity !== 100 || ui._closeButton.opacity !== 100)
     throw new Error('Capture and native controls did not become translucent while drawing');
-  canvas._drawingStateChanged(false);
+  canvas._callbacks.drawingChanged(false);
   await waitForControlsOpacity([toolbar, ui._panel, ui._closeButton], 255);
   if (toolbar.opacity !== 255 || ui._panel.opacity !== 255 || ui._closeButton.opacity !== 255)
     throw new Error('Capture and native control opacity was not restored after drawing');
@@ -344,7 +345,7 @@ export async function run() {
   if (!canvas.reactive) throw new Error('Pointer tool did not activate annotation movement');
   const textButton = findActors(toolbar, TEXT_TOOL_CLASS)[0];
   textButton.emit('clicked', textButton);
-  canvas._requestText({ x: 320, y: 240 });
+  canvas._callbacks.requestText({ x: 320, y: 240 });
   const textEntries = findActors(ui, TEXT_ENTRY_CLASS);
   if (textEntries.length !== 1) throw new Error('Text annotation entry was not created');
   const textEntry = textEntries[0];
@@ -357,11 +358,10 @@ export async function run() {
   Scripting.scriptEvent('drawingMode');
 
   ui.close(true);
-  const hookedOpen = ui.open;
+  const tooltipCount = ui.get_children().filter((child) => child._widget).length;
   const hookedSave = ui._saveScreenshot;
   settings.set_boolean('module-capture-tools', false);
   await waitForModuleState(settings, 'module-capture-tools', 'capture-tools', false);
-  if (ui.open === hookedOpen) throw new Error('Screenshot open hook was not restored');
   if (ui._saveScreenshot === hookedSave) throw new Error('Screenshot save hook was not restored');
   if (findActors(ui, TOOLBAR_CLASS).length !== 0)
     throw new Error('Capture toolbar remained after disable');
@@ -369,14 +369,13 @@ export async function run() {
     throw new Error('Capture canvas remained after disable');
   if (findActors(ui, OCR_BUTTON_CLASS).length !== 0)
     throw new Error('Native OCR button remained after disable');
-  if (findActors(ui, OCR_TOOLTIP_CLASS).length !== 0)
+  if (ui.get_children().filter((child) => child._widget).length !== tooltipCount - 3)
     throw new Error('OCR tooltip remained after disable');
   if (findActors(ui, DRAG_HANDLE_CLASS).length !== 0)
     throw new Error('Toolbar movement handle remained after disable');
 
   settings.set_boolean('module-capture-tools', true);
   await waitForModuleState(settings, 'module-capture-tools', 'capture-tools', true);
-  if (ui.open === hookedOpen) throw new Error('Screenshot open hook was not reinstalled');
   if (ui._saveScreenshot === hookedSave)
     throw new Error('Screenshot save hook was not reinstalled');
   if (findActors(ui, TOOLBAR_CLASS).length !== 1)
@@ -387,7 +386,7 @@ export async function run() {
     throw new Error('Annotation width slider was duplicated or missing after re-enable');
   if (findActors(ui, OCR_BUTTON_CLASS).length !== 1)
     throw new Error('Native OCR button was duplicated or missing after re-enable');
-  if (findActors(ui, OCR_TOOLTIP_CLASS).length !== 3)
+  if (ui.get_children().filter((child) => child._widget).length !== tooltipCount)
     throw new Error('OCR action tooltips were duplicated or missing after re-enable');
   if (findActors(ui, DRAG_HANDLE_CLASS).length !== 1)
     throw new Error('Toolbar movement handle was duplicated or missing after re-enable');

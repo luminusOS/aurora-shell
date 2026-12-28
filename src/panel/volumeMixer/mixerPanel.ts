@@ -1,99 +1,91 @@
+import Clutter from 'gi://Clutter';
+import GObject from 'gi://GObject';
+import type Gvc from 'gi://Gvc';
+import St from 'gi://St';
+import * as Volume from 'resource:///org/gnome/shell/ui/status/volume.js';
+
+import { VolumeMixerItem } from '~/panel/volumeMixer/mixerItem.ts';
 import { gettext as _ } from '~/shared/i18n.ts';
 
-import St from 'gi://St';
-import GObject from 'gi://GObject';
-import Clutter from 'gi://Clutter';
+/** Lists what the applications play. */
+export class VolumeMixerPanel extends St.BoxLayout {
+  static {
+    GObject.registerClass({ Signals: { changed: {} } }, this);
+  }
 
-import type { ExtensionContext } from '~/core/context.ts';
-import { VolumeMixerList } from '~/panel/volumeMixer/mixerList.ts';
+  declare emit: GObject.SignalMethods<
+    this,
+    St.BoxLayout['$signals'] & { changed: () => void }
+  >['emit'];
 
-export const MAX_MIXER_HEIGHT = 300;
+  private readonly _control = Volume.getMixerControl();
+  private readonly _items = new Map<number, VolumeMixerItem>();
+  private readonly _emptyLabel = new St.Label({
+    text: _('No audio playing'),
+    style_class: 'aurora-volume-mixer-empty',
+    x_align: Clutter.ActorAlign.CENTER,
+    x_expand: true,
+  });
+  private readonly _list = new St.BoxLayout({
+    style_class: 'aurora-volume-mixer-list',
+    orientation: Clutter.Orientation.VERTICAL,
+  });
+  private readonly _scroll = new St.ScrollView({ child: this._list, x_expand: true });
 
-export const VolumeMixerPanel = GObject.registerClass(
-  {
-    Properties: {
-      'should-show': GObject.ParamSpec.boolean(
-        'should-show',
-        null,
-        null,
-        GObject.ParamFlags.READABLE,
-        false,
-      ),
-    },
-  },
-  class VolumeMixerPanel extends St.BoxLayout {
-    declare should_show: boolean;
-    declare private _emptyLabel: St.Label;
-    declare private _list: VolumeMixerList;
+  constructor() {
+    super({ style_class: 'aurora-volume-mixer' });
+    this.add_child(this._emptyLabel);
+    this.add_child(this._scroll);
 
-    override _init(context?: ExtensionContext | Partial<St.BoxLayout.ConstructorProps>): void {
-      super._init({
-        orientation: Clutter.Orientation.VERTICAL,
-        style_class: 'aurora-volume-mixer',
-        style: `max-height: ${MAX_MIXER_HEIGHT}px;`,
-      });
+    this._control.connectObject(
+      'stream-added',
+      (_control: Gvc.MixerControl, id: number) => this._add(id),
+      'stream-removed',
+      (_control: Gvc.MixerControl, id: number) => this._remove(id),
+      'stream-changed',
+      () => this._sync(),
+      this,
+    );
+    for (const { id } of this._control.get_sink_inputs()) this._add(id);
+    this._sync();
+  }
 
-      this._emptyLabel = new St.Label({
-        text: _('No audio playing'),
-        style_class: 'aurora-volume-mixer-empty',
-        x_align: Clutter.ActorAlign.CENTER,
-        y_align: Clutter.ActorAlign.CENTER,
-        x_expand: true,
-        y_expand: true,
-      });
-      this.add_child(this._emptyLabel);
+  get isEmpty(): boolean {
+    return this._items.size === 0;
+  }
 
-      const sections = new St.BoxLayout({
-        orientation: Clutter.Orientation.VERTICAL,
-        x_expand: true,
-        y_expand: true,
-      });
+  /** Quick Settings opens a menu with its minimum height, which would hide the list. */
+  override vfunc_get_preferred_height(forWidth: number): [number, number] {
+    const [, height] = super.vfunc_get_preferred_height(forWidth);
+    return [height, height];
+  }
 
-      const scroll = new St.ScrollView({
-        x_expand: true,
-        y_expand: true,
-        child: sections,
-      });
+  private _add(id: number): void {
+    const stream = this._control.get_sink_inputs().find((input) => input.id === id);
+    if (!stream || stream.is_event_stream) return;
 
-      this._list = new VolumeMixerList(context as ExtensionContext);
-      sections.add_child(this._list);
-      this.add_child(scroll);
+    const item = new VolumeMixerItem(this._control, stream);
+    this._items.set(id, item);
+    this._list.add_child(item);
+    this._sync();
+  }
 
-      this._list.connectObject(
-        'notify::should-show',
-        () => {
-          this._sync(scroll);
-          this.notify('should-show');
-        },
-        this,
-      );
-      this._sync(scroll);
+  private _remove(id: number): void {
+    const item = this._items.get(id);
+    if (!item) return;
+
+    this._items.delete(id);
+    item.destroy();
+    this._sync();
+  }
+
+  private _sync(): void {
+    for (const items of Map.groupBy(this._items.values(), (item) => item.title).values()) {
+      for (const [index, item] of items.entries())
+        item.syncTitle(items.length > 1 ? index + 1 : null);
     }
-
-    get shouldShow(): boolean {
-      return this._list.shouldShow;
-    }
-
-    private _sync(scroll: St.ScrollView): void {
-      const hasStreams = this._list.shouldShow;
-      scroll.visible = hasStreams;
-      this._emptyLabel.visible = !hasStreams;
-    }
-
-    override vfunc_get_preferred_height(forWidth: number): [number, number] {
-      if (!this.get_stage()) return [0, 0];
-
-      if (!this._list.shouldShow) {
-        return this._emptyLabel.get_preferred_height(forWidth) as [number, number];
-      }
-
-      const contentHeight = this._list.get_preferred_height(forWidth);
-      return [
-        Math.min(MAX_MIXER_HEIGHT, contentHeight[0]),
-        Math.min(MAX_MIXER_HEIGHT, contentHeight[1]),
-      ];
-    }
-  },
-);
-
-export type VolumeMixerPanel = InstanceType<typeof VolumeMixerPanel>;
+    this._scroll.visible = !this.isEmpty;
+    this._emptyLabel.visible = this.isEmpty;
+    this.emit('changed');
+  }
+}

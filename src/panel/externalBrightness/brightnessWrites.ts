@@ -1,12 +1,10 @@
-export function vcpToSliderValue(current: number, max: number, min = 0): number {
-  if (max <= min) return 0;
+import type { BrightnessRange } from './brightnessCalibration.ts';
 
+export function vcpToSliderValue(current: number, { min, max }: BrightnessRange): number {
   return Math.min(1, Math.max(0, (current - min) / (max - min)));
 }
 
-export function sliderToVcpValue(value: number, max: number, min = 0): number {
-  if (max <= min) return min;
-
+export function sliderToVcpValue(value: number, { min, max }: BrightnessRange): number {
   return Math.min(max, Math.max(min, Math.round(min + value * (max - min))));
 }
 

@@ -9,9 +9,9 @@ function readIcsText(ics: string, name: string): string {
     .trim();
 }
 
-export type EvolutionReminderEvent = CalendarEvent & { triggerEpochSeconds: number };
+type EvolutionReminder = { id: string; triggerEpochSeconds: number; event: CalendarEvent };
 
-export function parseEvolutionReminderEntry(entry: string): EvolutionReminderEvent | null {
+export function parseEvolutionReminderEntry(entry: string): EvolutionReminder | null {
   const parts = entry.split('\n');
   if (parts.length < 6) return null;
 
@@ -31,16 +31,15 @@ export function parseEvolutionReminderEntry(entry: string): EvolutionReminderEve
   const uid = readIcsText(ics, 'UID');
   if (!uid) return null;
 
-  const event: EvolutionReminderEvent = {
+  return {
     id: `${sourceId}\n${alarmId}\n${trigger}`,
     triggerEpochSeconds: trigger,
-    calendarUuid: `${sourceId}:${uid}`,
-    title: readIcsText(ics, 'SUMMARY'),
-    startEpochSeconds: start,
-    endEpochSeconds: parts[4] && Number.isFinite(end) ? end : start,
-    sourceId,
-    sourceName: 'Calendar',
-    isAllDay: false,
+    event: {
+      calendarUuid: `${sourceId}:${uid}`,
+      title: readIcsText(ics, 'SUMMARY'),
+      startEpochSeconds: start,
+      endEpochSeconds: parts[4] && Number.isFinite(end) ? end : start,
+      isAllDay: false,
+    },
   };
-  return event;
 }

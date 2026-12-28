@@ -1,6 +1,6 @@
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import { waitForCondition } from '../../support/testUtils.js';
+import { expect, waitForFrame, waitForModuleState } from '../../support/testUtils.js';
 
 export async function exerciseTrayIcons(devTool, tray) {
   const tool = devTool.tray;
@@ -12,20 +12,20 @@ export async function exerciseTrayIcons(devTool, tray) {
   if (!tool.fakeItemIds.includes(firstId) || !tool.fakeItemIds.includes(secondId))
     throw new Error('Tray Icons did not track fake items after add');
 
+  const { _icons: icons } = tray;
   tool.toggleAttentionOnAll();
-  if (!tray._state?.attentionIds?.has(firstId) || !tray._state?.attentionIds?.has(secondId))
+  if (!icons.get(firstId).needsAttention || !icons.get(secondId).needsAttention)
     throw new Error('Tray Icons did not toggle fake item alerts on');
 
   tool.toggleAttentionOnAll();
-  if (tray._state?.attentionIds?.has(firstId) || tray._state?.attentionIds?.has(secondId))
+  if (icons.get(firstId).needsAttention || icons.get(secondId).needsAttention)
     throw new Error('Tray Icons did not toggle fake item alerts off');
 
-  const removeMenuItem = tray._items
-    ?.get(firstId)
-    ?.trayItem?.menuItems?.find((item) => item.label === 'Remove Icon');
-  if (!removeMenuItem) throw new Error(`Fake tray item "${firstId}" has no Remove Icon action`);
+  const [removeEntry] = await icons.get(firstId)._item.getMenu();
+  if (removeEntry.label !== 'Remove Icon')
+    throw new Error(`Fake tray item "${firstId}" has no Remove Icon action`);
 
-  removeMenuItem.action();
+  removeEntry.activate();
   await Scripting.waitLeisure();
   if (tool.fakeItemIds.includes(firstId))
     throw new Error(`Tray Icons still tracks "${firstId}" after menu removal`);
@@ -35,97 +35,57 @@ export async function exerciseTrayIcons(devTool, tray) {
   if (tool.fakeItemIds.length !== 0) throw new Error('Tray Icons still tracks fake items');
 }
 
-export async function exerciseWeatherClock(settings, devTool) {
-  settings.set_boolean('module-weather-clock', true);
-  await Scripting.waitLeisure();
-
-  const tool = devTool.weather;
-  if (!tool) throw new Error('Weather Clock DevTool section not found');
-  if (!tool.showSunny()) throw new Error('Weather Clock did not set a sunny snapshot');
-  await Scripting.waitLeisure();
-  if (!tool.isVisible) throw new Error('Weather Clock did not make the widget visible');
-  if (!tool.showOffline()) throw new Error('Weather Clock did not set an offline snapshot');
-  tool.clearWeather();
-
-  settings.set_boolean('module-weather-clock', false);
-  await Scripting.waitLeisure();
+function getClockWidget(name) {
+  const { _clockDisplay: clock } = Main.panel.statusArea.dateMenu;
+  return clock
+    .get_parent()
+    .get_children()
+    .find((child) => child.has_style_class_name(name));
 }
 
-export async function exerciseCalendarReminders(settings, devTool) {
-  settings.set_boolean('calendar-reminders-alerts-enabled', true);
-  settings.set_boolean('calendar-reminders-force-reminders', false);
+export async function exerciseWeatherClock(runAction, settings) {
+  settings.set_boolean('module-weather-clock', true);
+  await waitForModuleState(settings, 'module-weather-clock', 'weather-clock', true);
+  const widget = getClockWidget('aurora-weather-clock-widget');
+
+  await runAction('weather-clock', 'Sunny');
+  expect(widget.visible && widget.get_last_child().text === '24°', 'Sunny shows no weather');
+  await runAction('weather-clock', 'Unavailable');
+  expect(!widget.visible, 'Unavailable leaves the weather in the panel');
+  await runAction('weather-clock', 'Clear Fake');
+
+  settings.set_boolean('module-weather-clock', false);
+}
+
+export async function exerciseCalendarReminders(runAction, settings) {
   settings.set_boolean('module-calendar-reminders', true);
-  await Scripting.waitLeisure();
-
-  const tool = devTool.calendar;
-  if (!tool) throw new Error('Calendar Reminders DevTool section not found');
-  let source = null;
-  let bannerRequested = false;
-  let bannerSignalId = 0;
-  const sourceAddedId = Main.messageTray.connect('source-added', (_tray, addedSource) => {
-    if (addedSource.title !== 'Calendar Reminders') return;
-
-    source = addedSource;
-    bannerSignalId = source.connect('notification-request-banner', () => {
-      bannerRequested = true;
-    });
-  });
-  try {
-    const nowId = tool.addCurrentEvent();
-    if (!nowId || !source || source.notifications.length !== 1 || !bannerRequested)
-      throw new Error('Add Now did not publish a notification and request its banner');
-    const actions = source.notifications[0].actions.map((action) => action.label);
-    if (actions.join(',') !== 'Open Calendar,Snooze')
-      throw new Error(`Unexpected Calendar Reminders actions: ${actions.join(',')}`);
-  } finally {
-    Main.messageTray.disconnect(sourceAddedId);
-    if (source && bannerSignalId) source.disconnect(bannerSignalId);
-  }
-
-  const notificationCount = () =>
+  await waitForModuleState(settings, 'module-calendar-reminders', 'calendar-reminders', true);
+  const { menu } = Main.panel.statusArea.dateMenu;
+  const widget = getClockWidget('aurora-calendar-reminders-widget');
+  const countNotifications = () =>
     Main.messageTray
       .getSources()
-      .filter((candidate) => candidate.title === 'Calendar Reminders')
-      .reduce((count, candidate) => count + candidate.notifications.length, 0);
-  try {
-    tool.clearEvents();
-    if (notificationCount() !== 0) throw new Error('Clear Fake retained an immediate reminder');
+      .filter(({ title }) => title === 'Calendar Reminders')
+      .reduce((count, { notifications }) => count + notifications.length, 0);
 
-    tool.setWithReminder(false);
-    tool.addCurrentEvent();
-    if (notificationCount() !== 0)
-      throw new Error('An event without a reminder notified while forced reminders were off');
-    settings.set_boolean('calendar-reminders-force-reminders', true);
-    await Scripting.waitLeisure();
-    if (notificationCount() !== 1)
-      throw new Error('Forced reminders did not notify the event without an alarm');
-    tool.clearEvents();
-    settings.set_boolean('calendar-reminders-force-reminders', false);
-    await Scripting.waitLeisure();
+  await runAction('calendar-reminders', 'Add Now');
+  await waitForFrame(() => countNotifications() === 1, 'the reminder of the event');
+  await waitForFrame(() => widget.visible, 'the event to show beside the clock');
+  await runAction('calendar-reminders', 'Clear Fake');
+  await waitForFrame(() => !widget.visible, 'the event to leave the clock');
+  expect(countNotifications() === 0, 'Clear Fake leaves the reminder');
 
-    tool.setWithReminder(true);
-    tool.addSoonEvent();
-    tool.clearEvents();
-    const soonId = tool.addSoonEvent();
-    // The one-minute reminder outlives PerfHelper's idle timeout.
-    await Scripting.disableHelperAutoExit();
-    await waitForCondition({
-      evaluate: () => tool.activeAlertEventId === soonId,
-      signals: [[Main.messageTray, 'queue-changed']],
-      timeoutMs: 65000,
-      description: 'Add Soon to deliver its configured reminder after one minute',
-    });
-    if (notificationCount() !== 1)
-      throw new Error('A cleared Add Soon reminder fired or the scheduled reminder is missing');
-    if (!tool.triggerAlert()) throw new Error('Calendar Reminders manual alert failed');
-  } finally {
-    tool.clearEvents();
-  }
-  if (!tool.openCalendar()) throw new Error('Calendar Reminders did not open the calendar menu');
+  await runAction('calendar-reminders', 'With Reminder');
+  await runAction('calendar-reminders', 'Add Soon');
+  await waitForFrame(() => widget.visible, 'the next event to show beside the clock');
+  expect(countNotifications() === 0, 'An event without a reminder notifies');
+  await runAction('calendar-reminders', 'Trigger Alert');
+  expect(countNotifications() === 1, 'Trigger Alert shows no reminder');
+  await runAction('calendar-reminders', 'Open Calendar');
+  expect(menu.isOpen, 'Open Calendar does not open the menu');
+  menu.close({ animate: false });
 
-  await Scripting.waitLeisure();
-  if (tool.devEventCount !== 0) throw new Error('Calendar Reminders still tracks fake events');
-
+  await runAction('calendar-reminders', 'With Reminder');
+  await runAction('calendar-reminders', 'Clear Fake');
   settings.set_boolean('module-calendar-reminders', false);
-  await Scripting.waitLeisure();
 }

@@ -64,7 +64,7 @@ Do not leave a task incomplete if either command reports errors or failures.
 - `src/` — TypeScript source root
   - `extension.ts` — minimal production entry point
   - `extension.dev.ts` — development entry point used only by the development ZIP
-  - `core/extensionBase.ts` — shared extension lifecycle; creates the context and delegates to `ModuleManager`
+  - `core/shellRuntime.ts` — shared extension lifecycle; creates the context and delegates to `ModuleManager`
   - `module.ts` — base `Module` plus manifest, option, factory, and runtime policy types
   - `moduleCatalog.ts` — ordered Shell-free manifest catalog shared by runtime and preferences
   - `moduleManager.ts` — settings/runtime reconciliation, failure isolation, and teardown
@@ -107,7 +107,7 @@ Do not leave a task incomplete if either command reports errors or failures.
 
 1. **Settings via context:** Modules receive an `ExtensionContext` in their constructor and read configuration through `this.context.settings` (the `SettingsManager` abstraction) rather than touching `Gio.Settings` directly.
 2. **`Main` is fair game:** Importing `Main` (`resource:///org/gnome/shell/ui/main.js`) directly follows the [GJS module guidance](https://gjs.guide/extensions/overview/imports-and-modules.html) and is expected — there is no shell adapter. Confidence in shell interactions comes from the `tests/shell/` integration suite running a real headless GNOME Shell, not from mocking `Main`.
-3. **Layering & testability:** Keep UI logic (Clutter/St) separated from pure domain logic. Extract complex algorithms into pure TypeScript files with no shell imports (e.g., `src/dock/monitorTopology.ts`, `src/desktop/trayIcons/trayState.ts`) so they can be unit-tested with `node --test`. UI/shell glue is covered by integration tests instead, following the same whole-Shell approach described by [GNOME Shell's automated testing notes](https://blogs.gnome.org/shell-dev/2022/12/02/automated-testing-of-gnome-shell/).
+3. **Layering & testability:** Keep UI logic (Clutter/St) separated from pure domain logic. Extract complex algorithms into pure TypeScript files with no shell imports (e.g., `src/dock/monitorTopology.ts`, `src/desktop/trayIcons/symbolicPixels.ts`) so they can be unit-tested with `node --test`. UI/shell glue is covered by integration tests instead, following the same whole-Shell approach described by [GNOME Shell's automated testing notes](https://blogs.gnome.org/shell-dev/2022/12/02/automated-testing-of-gnome-shell/).
 4. **Metadata-Driven UI:** Each feature owns a Shell-free `*.manifest.ts`. `moduleCatalog.ts` is the single ordered metadata source consumed by preferences and runtime.
 5. **Factories:** Runtime implementations export their classes. `registry.ts` is the explicit association between catalog keys and factories; implementation files contain no preference metadata.
 
@@ -150,7 +150,7 @@ export function getSections(): ModuleSection[] {
 }
 ```
 
-To add a new section, append a `{ id, title }` entry here (the array order is the on-screen group order), then reference its `id` from a module's `section`. A module whose `section` matches no known id falls into a defensive "Other" group at the bottom.
+To add a new section, append a `{ id, title }` entry here (the array order is the on-screen group order), then reference its `id` from a module's `section`. `registry.test.ts` rejects a module whose `section` matches no known id, because the preferences would not show it.
 
 ### Clipboard shortcuts
 
@@ -206,7 +206,7 @@ Apply these rules during implementation and review:
 - Never invoke `disconnectObject` defensively on objects that do not own that signal connection contract.
 - Do not ship fake behavior. If a UI label, schema description, README entry, or module subtitle says a feature is wired to NetworkManager, ModemManager, UPower, sensors, widgets, or GNOME internals, the code must actually call the relevant API or clearly describe itself as a fallback.
 - Keep runtime capability checks honest. Hardware-specific modules must detect missing services/devices at runtime and stay inactive or degrade explicitly.
-- Capture the return of `GObject.registerClass` and derive its instance type with `InstanceType<typeof RegisteredClass>` when a registered class accepts custom constructor arguments. Do not add decorators or generic construction/casting helpers around GObject classes.
+- Register a GObject class in its own static block, `static { GObject.registerClass(this); }`, with options as in `registerClass({ Signals: … }, this)`. Build it in `constructor()`, never in `_init()`: class fields are initialized after `_init()` and would erase what it stored. Do not add decorators or generic construction/casting helpers around GObject classes.
 - Do not scatter `as unknown as ...` casts through feature modules. Represent real GIR or GNOME Shell declaration gaps with narrow module augmentations under `src/types/`; when TypeScript cannot augment a static constructor, isolate that constructor signature at its single call site.
 - Avoid the nullish coalescing operators `??` and `??=`. Prefer explicit guards, default parameters, destructuring defaults, or clearly named state preparation so reviewers can see why a value may be absent and when a fallback applies. Preserve the absence value returned by the source API unless a boundary contract explicitly requires normalization.
 - Do not leave placeholder helpers, legacy duplicates, or unused compatibility functions after a refactor. Remove dead code instead of keeping it “just in case”.

@@ -77,13 +77,11 @@
   color: color.adjust(vars.$aurora-overview-fg, $alpha: -0.2);
 }
 
-.app-well-app,
 .overview-tile,
 .grid-search-result {
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app .overview-icon,
 .overview-tile .overview-icon,
 .grid-search-result .overview-icon {
   background-color: transparent;
@@ -91,97 +89,75 @@
 }
 
 // Keep inner icon hover transparent to avoid double hover from nested actors
-.app-well-app .overview-icon:hover,
 .overview-tile .overview-icon:hover,
 .grid-search-result .overview-icon:hover {
   background-color: transparent;
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app:hover,
 .overview-tile:hover,
 .grid-search-result:hover {
   background-color: vars.$aurora-overview-hover-bg;
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app:selected,
 .overview-tile:selected,
 .grid-search-result:selected,
-.app-well-app:focus,
 .overview-tile:focus,
 .grid-search-result:focus {
   background-color: vars.$aurora-overview-selected-bg;
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app:selected:hover,
 .overview-tile:selected:hover,
 .grid-search-result:selected:hover,
-.app-well-app:focus:hover,
 .overview-tile:focus:hover,
 .grid-search-result:focus:hover {
   background-color: vars.$aurora-overview-active-bg;
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app:active,
 .overview-tile:active,
 .grid-search-result:active {
   background-color: vars.$aurora-overview-active-bg;
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app:outlined,
 .overview-tile:outlined,
 .grid-search-result:outlined,
-.app-well-app:checked,
 .overview-tile:checked,
 .grid-search-result:checked {
   background-color: vars.$aurora-overview-checked-bg;
   color: vars.$aurora-overview-fg !important;
 }
 
-#dash .app-well-app,
 #dash .overview-tile,
 #dash .grid-search-result {
   background-color: transparent !important;
 }
 
-.app-well-app:outlined:active,
 .overview-tile:outlined:active,
 .grid-search-result:outlined:active,
-.app-well-app:checked:active,
 .overview-tile:checked:active,
 .grid-search-result:checked:active {
   background-color: vars.$aurora-overview-checked-bg;
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app:outlined:hover,
 .overview-tile:outlined:hover,
 .grid-search-result:outlined:hover,
-.app-well-app:checked:hover,
 .overview-tile:checked:hover,
 .grid-search-result:checked:hover {
   background-color: vars.$aurora-overview-checked-bg;
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app:drop .overview-icon,
 .overview-tile:drop .overview-icon,
 .grid-search-result:drop .overview-icon {
   border: 2px solid vars.$aurora-accent-drop-border;
   background-color: vars.$aurora-accent-drop-bg;
 }
 
-.app-well-app .overview-icon,
-.overview-tile .overview-icon,
-.grid-search-result .overview-icon {
-  color: vars.$aurora-overview-fg !important;
-}
-
-.app-well-app.app-folder,
 .overview-tile.app-folder,
 .app-folder.grid-search-result {
   background-color: vars.$aurora-overview-folder-bg !important;
@@ -190,31 +166,26 @@
   box-shadow: none !important;
 }
 
-.app-well-app.app-folder .overview-icon,
 .overview-tile.app-folder .overview-icon,
 .app-folder.grid-search-result .overview-icon {
   background-color: transparent !important;
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app.app-folder:hover,
 .overview-tile.app-folder:hover,
 .app-folder.grid-search-result:hover {
   background-color: vars.$aurora-overview-hover-bg !important;
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app.app-folder:active,
 .overview-tile.app-folder:active,
 .app-folder.grid-search-result:active {
   background-color: vars.$aurora-overview-active-bg !important;
   color: vars.$aurora-overview-fg !important;
 }
 
-.app-well-app.app-folder:hover .overview-icon,
 .overview-tile.app-folder:hover .overview-icon,
 .app-folder.grid-search-result:hover .overview-icon,
-.app-well-app.app-folder:active .overview-icon,
 .overview-tile.app-folder:active .overview-icon,
 .app-folder.grid-search-result:active .overview-icon {
   background-color: transparent !important;
@@ -265,7 +236,7 @@
   }
 }
 
-.app-well-app-running-dot {
+.app-grid-running-dot {
   background-color: vars.$aurora-overview-fg;
 }
 

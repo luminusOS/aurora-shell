@@ -28,7 +28,8 @@ export type DisplaySelector = {
   edid: string;
 };
 
-export type ExternalDisplay = {
+/** What a detection tells about a display that should get a brightness slider. */
+export type DisplayDescription = {
   key: string;
   display: DdcDisplay;
   selector: DisplaySelector;
@@ -115,7 +116,7 @@ function ddcDisplayIdentityKey(display: DdcDisplay): string {
 export function describeExternalDisplays(
   displays: readonly DdcDisplay[],
   monitors: readonly MonitorIdentity[],
-): ExternalDisplay[] {
+): DisplayDescription[] {
   const monitorsByIdentity = new Map<string, MonitorIdentity | null>();
   for (const monitor of monitors) {
     const identity = monitorIdentityKey(monitor.vendor, monitor.product, monitor.serial);
@@ -125,7 +126,7 @@ export function describeExternalDisplays(
   const edidCounts = new Map<string, number>();
   for (const { edid } of displays) edidCounts.set(edid, (edidCounts.get(edid) || 0) + 1);
 
-  const described: ExternalDisplay[] = [];
+  const described: DisplayDescription[] = [];
   for (const display of displays) {
     const monitor = monitorsByIdentity.get(ddcDisplayIdentityKey(display));
     if (monitor && monitor.hasBacklight) continue;
@@ -145,7 +146,7 @@ export function describeExternalDisplays(
   return numberDuplicateNames(described);
 }
 
-function numberDuplicateNames(displays: ExternalDisplay[]): ExternalDisplay[] {
+function numberDuplicateNames(displays: DisplayDescription[]): DisplayDescription[] {
   const totals = new Map<string, number>();
   for (const { name } of displays) {
     if (name !== null) totals.set(name, (totals.get(name) || 0) + 1);

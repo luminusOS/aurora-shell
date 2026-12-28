@@ -2,138 +2,101 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  derivePanelPresentation,
-  getStartReminderEvents,
-  getStartReminderId,
-  normalizeCalendarServerEvent,
-  removeCalendarEventsByPrefix,
+  coversWholeDays,
+  findPanelEvent,
+  formatDelay,
+  getStartingEvents,
+  getWithdrawnEvents,
+  truncateTitle,
   type CalendarEvent,
 } from '~/panel/clock/calendarReminders/calendarRemindersLogic.ts';
 
 const NOW = 1_700_000_000;
+const PANEL_OPTIONS = { excludeAllDayEvents: false, lookaheadSeconds: 3600 };
 
-function event(overrides: Partial<CalendarEvent> = {}): CalendarEvent {
+function event(title: string, overrides: Partial<CalendarEvent> = {}): CalendarEvent {
   return {
-    id: 'event-1',
-    title: 'Planning',
+    calendarUuid: `calendar-1:${title}`,
+    title,
     startEpochSeconds: NOW + 300,
     endEpochSeconds: NOW + 1800,
-    sourceId: 'calendar-1',
-    sourceName: 'Calendar',
     isAllDay: false,
     ...overrides,
   };
 }
 
-test('calendarReminders: normalizes CalendarServer identity and times', () => {
-  const normalized = normalizeCalendarServerEvent([
-    'calendar-1\nevent-1\nrecurrence-1',
-    'Daily Sync',
-    NOW + 60,
-    NOW + 1800,
-    {
-      'source-uid': 'calendar-1',
-      'source-name': 'Work',
-    },
-  ]);
+const getTitles = (events: readonly CalendarEvent[]) => events.map(({ title }) => title);
 
-  assert.ok(normalized);
-  assert.strictEqual(normalized.title, 'Daily Sync');
-  assert.strictEqual(normalized.sourceId, 'calendar-1');
-  assert.strictEqual(normalized.sourceName, 'Work');
-  assert.strictEqual(normalized.calendarUuid, 'calendar-1:event-1');
-  assert.strictEqual(normalized.startEpochSeconds, NOW + 60);
+test('calendarReminders: only events from midnight to midnight cover whole days', () => {
+  const midnight = new Date(2026, 5, 10);
+  const nextMidnight = new Date(2026, 5, 11);
+  const noon = new Date(2026, 5, 10, 12);
+
+  assert.equal(coversWholeDays(midnight, nextMidnight), true);
+  assert.equal(coversWholeDays(midnight, noon), false);
+  assert.equal(coversWholeDays(noon, nextMidnight), false);
+  assert.equal(coversWholeDays(midnight, midnight), false);
 });
 
-test('calendarReminders: removes every recurring instance matching a server prefix', () => {
-  const events = new Map([
-    ['calendar-1\nevent-1\nfirst', event({ id: 'calendar-1\nevent-1\nfirst' })],
-    ['calendar-1\nevent-1\nsecond', event({ id: 'calendar-1\nevent-1\nsecond' })],
-    ['calendar-1\nevent-2\nfirst', event({ id: 'calendar-1\nevent-2\nfirst' })],
-  ]);
-
-  assert.equal(removeCalendarEventsByPrefix(events, 'calendar-1\nevent-1\n'), true);
-  assert.deepEqual([...events.keys()], ['calendar-1\nevent-2\nfirst']);
-  assert.equal(removeCalendarEventsByPrefix(events, 'missing\n'), false);
-});
-
-test('calendarReminders: start reminders exclude stale, ended and all-day events', () => {
+test('calendarReminders: starting events exclude stale, ended and all-day events', () => {
   const events = [
-    event({ id: 'future', startEpochSeconds: NOW + 60 }),
-    event({ id: 'stale', startEpochSeconds: NOW - 61 }),
-    event({ id: 'boundary', startEpochSeconds: NOW - 60 }),
-    event({ id: 'now', startEpochSeconds: NOW }),
-    event({ id: 'simultaneous', startEpochSeconds: NOW }),
-    event({ id: 'ended', startEpochSeconds: NOW - 30, endEpochSeconds: NOW }),
-    event({ id: 'all-day', startEpochSeconds: NOW, isAllDay: true }),
+    event('future', { startEpochSeconds: NOW + 1 }),
+    event('stale', { startEpochSeconds: NOW - 61 }),
+    event('boundary', { startEpochSeconds: NOW - 60 }),
+    event('now', { startEpochSeconds: NOW }),
+    event('simultaneous', { startEpochSeconds: NOW }),
+    event('ended', { startEpochSeconds: NOW - 30, endEpochSeconds: NOW }),
+    event('all-day', { startEpochSeconds: NOW, isAllDay: true }),
   ];
 
-  assert.deepEqual(
-    getStartReminderEvents(events, NOW).map((item) => item.id),
-    ['boundary', 'now', 'simultaneous', 'future'],
-  );
-  assert.equal(events[0].id, 'future');
+  assert.deepEqual(getTitles(getStartingEvents(events, NOW)), ['boundary', 'now', 'simultaneous']);
 });
 
-test('calendarReminders: start reminder identity tracks occurrences and rescheduling', () => {
-  const first = event();
-  assert.equal(getStartReminderId(first), getStartReminderId({ ...first, title: 'Renamed' }));
-  assert.notEqual(
-    getStartReminderId(first),
-    getStartReminderId({ ...first, startEpochSeconds: first.startEpochSeconds + 60 }),
-  );
-  assert.notEqual(getStartReminderId(first), getStartReminderId({ ...first, id: 'another' }));
+test('calendarReminders: removed and moved events are withdrawn, but not ended ones', () => {
+  const kept = event('kept');
+  const moved = event('moved');
+  const removed = event('removed');
+  const ended = event('ended', { endEpochSeconds: NOW });
+  const after = [
+    { ...kept, title: 'Renamed' },
+    { ...moved, startEpochSeconds: moved.startEpochSeconds + 60 },
+  ];
+
+  assert.deepEqual(getTitles(getWithdrawnEvents([kept, moved, removed, ended], after, NOW)), [
+    'moved',
+    'removed',
+  ]);
 });
 
-test('calendarReminders: excludes all-day events from panel presentation when configured', () => {
-  const presentation = derivePanelPresentation(
-    [
-      event({
-        title: 'Conference',
-        startEpochSeconds: NOW - 60,
-        endEpochSeconds: NOW + 86400,
-        isAllDay: true,
-      }),
-    ],
-    NOW,
-    { excludeAllDayEvents: true },
-  );
+test('calendarReminders: the panel shows the current event or else the next one', () => {
+  const later = event('later', { startEpochSeconds: NOW + 1200 });
+  const next = event('next', { startEpochSeconds: NOW + 600 });
+  const current = event('current', { startEpochSeconds: NOW - 600 });
+  const ended = event('ended', { startEpochSeconds: NOW - 900, endEpochSeconds: NOW });
 
-  assert.strictEqual(presentation, null);
+  const find = (events: CalendarEvent[]) => findPanelEvent(events, NOW, PANEL_OPTIONS);
+  assert.equal(find([later, next, current, ended])?.title, 'current');
+  assert.equal(find([later, next, ended])?.title, 'next');
+  assert.equal(find([ended]), null);
 });
 
-test('calendarReminders: panel presentation uses in-progress event before future event', () => {
-  const presentation = derivePanelPresentation(
-    [
-      event({ id: 'future', title: 'Later', startEpochSeconds: NOW + 3600 }),
-      event({ id: 'now', title: 'Current', startEpochSeconds: NOW - 60 }),
-    ],
-    NOW,
-    { excludeAllDayEvents: false },
-  );
+test('calendarReminders: the panel respects its lookahead and the all-day setting', () => {
+  const allDay = event('all-day', { startEpochSeconds: NOW - 600, isAllDay: true });
+  const next = event('next', { startEpochSeconds: NOW + 600 });
 
-  assert.ok(presentation);
-  assert.strictEqual(presentation.event.id, 'now');
-  assert.strictEqual(presentation.label, 'Current · now');
+  const options = { excludeAllDayEvents: true, lookaheadSeconds: 600 };
+  assert.equal(findPanelEvent([allDay, next], NOW, PANEL_OPTIONS)?.title, 'all-day');
+  assert.equal(findPanelEvent([allDay, next], NOW, options)?.title, 'next');
+  assert.equal(findPanelEvent([next], NOW, { ...options, lookaheadSeconds: 599 }), null);
 });
 
-test('calendarReminders: panel presentation hides future events beyond configured lookahead', () => {
-  const presentation = derivePanelPresentation(
-    [event({ id: 'later', title: 'Much Later', startEpochSeconds: NOW + 7200 })],
-    NOW,
-    { excludeAllDayEvents: false, maxFutureSeconds: 3600 },
-  );
+test('calendarReminders: the panel text is short', () => {
+  assert.equal(formatDelay(1), '1m');
+  assert.equal(formatDelay(900), '15m');
+  assert.equal(formatDelay(3600), '1h');
+  assert.equal(formatDelay(23 * 3600), '23h');
 
-  assert.strictEqual(presentation, null);
-});
-
-test('calendarReminders: panel presentation uses compact time without parentheses', () => {
-  const presentation = derivePanelPresentation(
-    [event({ id: 'soon', title: 'Soon', startEpochSeconds: NOW + 900 })],
-    NOW,
-    { excludeAllDayEvents: false, maxFutureSeconds: 3600 },
-  );
-
-  assert.ok(presentation);
-  assert.strictEqual(presentation.label, 'Soon · 15m');
+  assert.equal(truncateTitle('Planning'), 'Planning');
+  assert.equal(truncateTitle('x'.repeat(24)), 'x'.repeat(24));
+  assert.equal(truncateTitle('x'.repeat(25)), `${'x'.repeat(23)}…`);
 });

@@ -1,74 +1,24 @@
-export interface Rectangle {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import { rectanglesOverlap, type Rectangle } from '~/shared/geometry.ts';
 
-export interface OverlapCandidate {
-  rectangle: Rectangle;
-  focused?: boolean;
-  topmost?: boolean;
-  fullscreen?: boolean;
-}
-
-export interface BlockingOverlapState {
-  blocked: boolean;
-  rectangles: Rectangle[];
-}
-
-export function isOnActiveWorkspace(
-  windowWorkspace: object | null,
-  activeWorkspace: object | null,
-  onAllWorkspaces: boolean,
-): boolean {
-  return onAllWorkspaces || windowWorkspace === activeWorkspace;
-}
-
-/** AABB overlap test used by intellihide. Touching edges do not count as overlap. */
-export function rectanglesOverlap(first: Rectangle, second: Rectangle): boolean {
-  const firstIsLeft = first.x + first.width <= second.x;
-  const firstIsRight = second.x + second.width <= first.x;
-  const firstIsAbove = first.y + first.height <= second.y;
-  const firstIsBelow = second.y + second.height <= first.y;
-
-  return !(firstIsLeft || firstIsRight || firstIsAbove || firstIsBelow);
-}
-
-export function hasOverlap(rectangles: Rectangle[], target: Rectangle): boolean {
-  return rectangles.some((rectangle) => rectanglesOverlap(rectangle, target));
+export interface DockWindow {
+  frame: Rectangle;
+  focused: boolean;
+  fullscreen: boolean;
 }
 
 /**
- * Computes the windows that are allowed to block intellihide.
+ * Decides whether the windows of a monitor, ordered from bottom to top, leave no room for the dock.
  *
- * If an eligible candidate window is focused, only that focused window is
- * considered. If focus is on another monitor, only the topmost eligible window
- * on this monitor is considered. This prevents a fullscreen/maximized
- * background window from keeping the dock hidden while a small window is
- * visibly above it.
- * */
-export function getBlockingOverlapState(
-  candidates: OverlapCandidate[],
-  target: Rectangle | null,
+ * Only the focused window counts, or the topmost one when the focus is on another monitor. A small
+ * window therefore keeps the dock visible while it is above a maximized or fullscreen one.
+ */
+export function isDockBlocked(
+  windows: DockWindow[],
+  dock: Rectangle,
   monitorFullscreen: boolean,
-): BlockingOverlapState {
-  const focusedCandidates = candidates.filter((candidate) => candidate.focused === true);
-  const hasExplicitTopmostCandidate = candidates.some((candidate) => candidate.topmost === true);
-  const topmostCandidate = hasExplicitTopmostCandidate ? candidates.at(-1) : undefined;
-  const blockingCandidates =
-    focusedCandidates.length > 0
-      ? focusedCandidates
-      : topmostCandidate
-        ? [topmostCandidate]
-        : candidates;
-  const rectangles = blockingCandidates.map((candidate) => candidate.rectangle);
-  const hasExclusiveWindow =
-    blockingCandidates.some((candidate) => candidate.fullscreen === true) ||
-    (blockingCandidates.length === 0 && monitorFullscreen);
+): boolean {
+  const window = windows.find(({ focused }) => focused) || windows.at(-1);
+  if (!window) return monitorFullscreen;
 
-  return {
-    blocked: hasExclusiveWindow || (target !== null && hasOverlap(rectangles, target)),
-    rectangles,
-  };
+  return window.fullscreen || rectanglesOverlap(window.frame, dock);
 }
