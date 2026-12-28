@@ -29,6 +29,7 @@ export function takeEvolutionReminders(
 
   settings.set_boolean(DISPLAY_KEY, false);
   // Logging out does not disable extensions, so the value found here may be the one set above.
+  // Evolution shows them again even if the user did not want that, rather than never.
   scope.onDispose(() => settings.reset(DISPLAY_KEY));
 
   const seen = new Set<string>();
