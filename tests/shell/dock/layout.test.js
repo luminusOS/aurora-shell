@@ -243,7 +243,10 @@ async function takesItsMenusAway(input) {
   const before = countMenus();
   await input.click(icon, Clutter.BUTTON_SECONDARY);
   await waitForFrame(() => icon._menu?.isOpen, 'the menu');
+  let isOpen = true;
+  icon.connect('menu-state-changed', (_icon, state) => (isOpen = state));
   changeSettings({ 'module-dock': false });
+  expect(!isOpen, 'The menu of an application closes after its icon is gone');
   expect(countMenus() === before, 'The menu of an application outlives the dock');
   expect(Main.modalCount === 0, 'The menu keeps the input');
 }
