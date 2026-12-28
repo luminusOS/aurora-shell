@@ -2,6 +2,8 @@ import type Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import type { SettingsManager } from '~/core/settings.ts';
 import { MaterialBackdrop } from '~/theme/material/materialBackdrop.ts';
@@ -47,6 +49,7 @@ export class Material {
     scope.connect(_settings, 'changed', sync);
     scope.connect(this._power, 'notify::power-saver-enabled', sync);
     scope.connect(this._accessibility, 'notify::high-contrast', sync);
+    scope.connect(Main.uiGroup, 'notify::opacity', sync);
     scope.onDispose(() => {
       for (const surface of this._surfaces.keys()) surface.setLook(null);
       for (const glass of this._glasses.values()) glass.destroy();
@@ -87,6 +90,8 @@ export class Material {
   private _getLook(area: MaterialArea): MaterialLook | null {
     if (
       this._accessibility.high_contrast ||
+      // The zoom of the Shell hides the original and shows a clone, which nothing can copy.
+      Main.uiGroup.opacity === 0 ||
       !this._settings.getBoolean(`module-${SETTINGS}`) ||
       !this._settings.getBoolean(`${SETTINGS}-${area}`)
     ) {

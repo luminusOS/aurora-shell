@@ -113,13 +113,10 @@ export class BlurredCopy {
     this.image = this._addPass(image, width, height, radius);
   }
 
-  /** Copies and blurs the pixels at that position, or returns false if the driver cannot. */
-  update(context: Clutter.PaintContext, x: number, y: number): boolean {
-    const source = context.get_framebuffer();
-    if (!source.blit(this._copy, x, y, 0, 0, this.width, this.height)) return false;
-
+  /** Copies and blurs the pixels at that position, or throws if the driver cannot. */
+  update(context: Clutter.PaintContext, x: number, y: number): void {
+    context.get_framebuffer().blit(this._copy, x, y, 0, 0, this.width, this.height);
     for (const pass of this._passes) pass.paint(context);
-    return true;
   }
 
   /** Adds a step that draws the source into a new texture of that size. */

@@ -3,10 +3,10 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { setMonitorScales } from '../support/displayConfig.js';
-import { getDocks } from '../support/dock.js';
+import { FAVORITE, getDocks } from '../support/dock.js';
 import {
   countCaptures,
-  findGlass,
+  expectFreshGlass,
   getOverviewWallpapers,
   runGlassScenarios,
 } from '../support/material.js';
@@ -26,11 +26,14 @@ const interfaceSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.inter
 async function change(callback) {
   callback();
   await waitForLayout();
+  const { _stateAdjustment: state, _workspaceAdjustment: workspace, _searchController } = controls;
   await waitForFrame(
     () =>
-      !controls._stateAdjustment.get_transition('value') &&
-      !controls._workspaceAdjustment.get_transition('value') &&
-      !controls._searchController.get_transition('opacity'),
+      !state.get_transition('value') &&
+      !workspace.get_transition('value') &&
+      ![_searchController, ...layoutManager.overviewGroup].some(
+        (actor) => actor.get_transition('opacity') || actor.get_transition('background-color'),
+      ),
     'the overview to rest',
   );
 }
@@ -102,44 +105,34 @@ async function followsTheScaleOfTheTheme() {
   await waitForLayout();
 }
 
-/** Reads the glass of the bar and of the docks, close to what surrounds them. */
-async function readGlass(callback) {
-  const shapes = [Main.panel, ...getDocks().map(({ dash }) => dash._background)];
-  const levels = [];
-  for (const view of global.stage.peek_stage_views()) {
-    const { pixel } = await readFrame(view, callback);
-    for (const shape of shapes) {
-      const extents = shape.get_transformed_extents();
-      const { x } = extents.get_center();
-      const { layout } = view;
-      if (x >= layout.x && x < layout.x + layout.width)
-        levels.push(pixel(x, extents.get_y() + 3)[1]);
-    }
-  }
-  return levels;
+/** The bar and the docks, which stay above the overview. */
+const getSurfaces = () => [
+  { target: layoutManager.panelBox, shape: Main.panel },
+  ...getDocks().map(({ container, dash }) => ({ target: container, shape: dash._background })),
+];
+
+/** Puts an application in the only folder of the grid. */
+function createFolder() {
+  const schema = 'org.gnome.desktop.app-folders';
+  const path = '/org/gnome/desktop/app-folders/folders/test/';
+  Gio.Settings.new_with_path(`${schema}.folder`, path).set_strv('apps', [FAVORITE]);
+  new Gio.Settings({ schema_id: schema }).set_strv('folder-children', ['test']);
 }
 
-const getGlasses = () =>
-  [layoutManager.panelBox, ...getDocks().map(({ container }) => container)].map(findGlass);
-
-/** Fails if a new copy would change what the glass shows. */
-async function expectFreshGlass(situation) {
-  const shown = await readGlass();
-  const fresh = await readGlass(() => {
-    for (const glass of getGlasses()) glass._request.invalidate();
-  });
-  const isFresh = shown.every((level, index) => Math.abs(level - fresh[index]) <= 1);
-  expect(isFresh, `The glass shows ${shown} instead of ${fresh} ${situation}`);
-}
+const getFolder = () => controls.appDisplay._folderIcons[0];
 
 async function refreshesTheGlassAboveIt() {
   await useVariant('dark');
   const captures = await countCaptures();
-  const { length } = getGlasses();
+  const surfaces = getSurfaces();
+  const { length } = surfaces;
   const { showAppsButton } = overview.dash;
+  createFolder();
   for (const [situation, callback] of Object.entries({
     'when it opens': () => overview.show(),
     'with the applications': () => (showAppsButton.checked = true),
+    'with a folder': () => getFolder().open(),
+    'after the folder': () => getFolder()._dialog.popdown(),
     'with the windows again': () => (showAppsButton.checked = false),
     'on another workspace': () => showWorkspace(1),
     'with a search': () => overview.searchEntry.set_text('a'),
@@ -154,7 +147,7 @@ async function refreshesTheGlassAboveIt() {
       captures.count > length,
       `${length} pieces of glass made only ${captures.count} copies ${situation}`,
     );
-    await expectFreshGlass(situation);
+    await expectFreshGlass(surfaces, situation);
   }
   showWorkspace(0);
 }
@@ -170,7 +163,7 @@ async function followsTheWindowsUntilTheyRest() {
 
   first.delete(global.get_current_time());
   await waitForTiming(1200, 'delay: the Shell rearranges the other windows after 750 ms');
-  await expectFreshGlass('after a window closed');
+  await expectFreshGlass(getSurfaces(), 'after a window closed');
   await change(() => overview.hide());
   await closeWindows();
 }

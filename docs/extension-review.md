@@ -85,11 +85,13 @@ The DevTool preferences migration was checked on 2026-11-19. The production ZIP 
 
 ## Frosted Glass
 
-Frosted Glass is off by default. Once it is on, the top bar and the dock have glass, while menus, notifications and on-screen displays, Alt+Tab, the overview, and the blur of windows have switches of their own that are off by default. High Contrast makes every surface opaque, and Power Saver leaves only the tint, without copying the screen. Neither changes a setting.
+Frosted Glass is off by default. Once it is on, the top bar and the dock have glass, while menus, notifications and on-screen displays, Alt+Tab, the overview, and the blur of windows have switches of their own that are off by default. High Contrast and the zoom of the whole screen make every surface opaque. Power Saver leaves only the tint, without copying the screen. None of them changes a setting.
 
 `Material` belongs to the scope of the module that uses it, Frosted Glass or the dock, and follows the settings, `Gio.PowerProfileMonitor` and `St.Settings`. It holds one `MaterialBackdrop` for each surface, an actor that takes no input and sits right below the surface as its sibling. It destroys them with the scope, or with the surface if that comes first. Nothing is reparented and no prototype is patched.
 
-While mapped, a backdrop owns a `MaterialCaptureRequest` and a `MaterialWindowSources`, whose signals and copies of the screen it drops when it is unmapped. A copy is allowed only in a frame that repaints the whole region, which the request asks for and then grants once. The painted clip never grants one, because Mutter's buffer-age history repair expands it independently of source damage.
+While mapped, a backdrop owns a `MaterialCaptureRequest` and a `MaterialSources`, whose signals it drops when it is unmapped. The next garbage collection, some seconds later, frees its copies of the screen. A copy is allowed only in a frame that repaints the whole region, which the request asks for and then grants once.
+
+`MaterialSources` watches what is behind the glass: windows, wallpapers, the overview, and the surfaces of the Shell that were open first, such as the previous menu. A window does not tell which of its parts changed, so the request compares its region with the area that the next frame repaints. It copies nothing if they are apart, and asks for one more frame if they overlap. Mutter also repaints there what it changed one or two frames before, so this can cause a copy too many but never miss one.
 
 The module watches the children of the Shell's `uiGroup` and of the bin of its banners to find the surfaces that come and go, and the children of each switcher while it is open. `disable()` drops these handlers.
 

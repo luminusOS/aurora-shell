@@ -8,26 +8,43 @@ import { MonitorGroup } from 'resource:///org/gnome/shell/ui/workspaceAnimation.
 
 import type { MaterialCaptureRequest } from '~/theme/material/materialCaptureRequest.internal.ts';
 
-/** The animation between workspaces covers the windows with a group of clones. */
-type Source = Meta.WindowActor | Meta.BackgroundActor | MonitorGroup;
-
 /** What moves or fades the pictures of the windows that the overview shows on every monitor. */
 function getOverviewMovers(): (St.Adjustment | St.Widget)[] {
   const { controls } = Main.overview._overview;
   return [controls._stateAdjustment, controls._workspaceAdjustment, controls._searchController];
 }
 
-/** Asks for a new copy when the windows or wallpapers that a region of the screen shows change. */
-export class MaterialWindowSources {
-  private readonly _groups: Clutter.Actor[] = [];
+/** Asks for a new copy when what is behind the glass changes in a region of the screen. */
+export class MaterialSources {
+  private readonly _groups: Clutter.Actor[] = [Main.uiGroup];
   /** Whether each source reached the region the last time it was checked. */
-  private readonly _sources = new Map<Source, boolean>();
+  private readonly _sources = new Map<Clutter.Actor, boolean>();
   private readonly _overviewMovers = getOverviewMovers();
   private _region: Mtk.Rectangle | null = null;
 
-  constructor(private readonly _request: MaterialCaptureRequest) {
+  constructor(
+    private readonly _request: MaterialCaptureRequest,
+    glass: Clutter.Actor,
+    target: Clutter.Actor,
+  ) {
     this._watchGroup(global.window_group);
-    this._watchGroup(Main.uiGroup);
+    this._watchGroup(Main.layoutManager.overviewGroup);
+
+    // What is open before the glass ends up behind it, such as the previous menu, which the Shell
+    // may wrap in another actor. What opens later goes on top, except for the animation between
+    // workspaces.
+    for (const child of Main.uiGroup.get_children())
+      for (const actor of [child, ...child.get_children()])
+        if (actor.mapped && !target.contains(actor) && !actor.contains(glass))
+          this._addSource(actor);
+    Main.uiGroup.connectObject(
+      'child-added',
+      (_group: Clutter.Actor, child: Clutter.Actor) => {
+        if (child instanceof MonitorGroup) this._addSource(child);
+      },
+      this,
+    );
+
     global.display.connectObject('restacked', () => _request.invalidate(), this);
     for (const mover of this._overviewMovers)
       mover.connectObject('notify', () => _request.invalidate(), this);
@@ -50,8 +67,6 @@ export class MaterialWindowSources {
     group.connectObject(
       'child-added',
       (_group: Clutter.Actor, child: Clutter.Actor) => this._watch(child),
-      'child-removed',
-      (_group: Clutter.Actor, child: Clutter.Actor) => this._forget(child),
       this,
     );
     for (const child of group.get_children()) this._watch(child);
@@ -60,34 +75,44 @@ export class MaterialWindowSources {
   private _watch(child: Clutter.Actor): void {
     if (child instanceof Meta.BackgroundGroup) {
       this._watchGroup(child);
-    } else if (child instanceof Meta.WindowActor) {
-      this._addSource(child);
-      child.connectObject('damaged', () => this._reportIfVisible(child), this);
-    } else if (child instanceof Meta.BackgroundActor) {
-      this._addSource(child);
-      child.content.background.connectObject('changed', () => this._reportIfVisible(child), this);
-    } else if (child instanceof MonitorGroup) {
-      this._addSource(child);
+      return;
     }
+
+    this._addSource(child);
+    // These signals do not tell which part of the source changed.
+    const report = (): void => {
+      if (this._sources.get(child)) this._request.invalidateIfRepainted();
+    };
+    if (child instanceof Meta.WindowActor) child.connectObject('damaged', report, this);
+    else if (child instanceof Meta.BackgroundActor)
+      child.content.background.connectObject('changed', report, this);
   }
 
-  private _addSource(source: Source): void {
+  private _addSource(source: Clutter.Actor): void {
+    if (this._sources.has(source)) return;
+
     this._sources.set(source, this._isVisible(source));
-    source.connectObject('notify', () => this._update(source), this);
+    source.connectObject(
+      'notify',
+      () => this._update(source),
+      'destroy',
+      () => this._forget(source),
+      this,
+    );
   }
 
-  /** Forgets a source that is gone, which was reported when it was unmapped. */
-  private _forget(child: Clutter.Actor): void {
-    const source = child as Source;
-    if (this._sources.delete(source)) this._disconnect(source);
+  private _forget(source: Clutter.Actor): void {
+    if (this._sources.get(source)) this._request.invalidate();
+    this._sources.delete(source);
+    this._disconnect(source);
   }
 
-  private _disconnect(source: Source): void {
+  private _disconnect(source: Clutter.Actor): void {
     source.disconnectObject(this);
     if (source instanceof Meta.BackgroundActor) source.content.background.disconnectObject(this);
   }
 
-  private _update(source: Source): void {
+  private _update(source: Clutter.Actor): void {
     // Clutter maps a hidden window for as long as it paints a clone, such as those of the overview.
     if (source.is_in_clone_paint()) {
       this._request.invalidateAfterPaint();
@@ -100,11 +125,7 @@ export class MaterialWindowSources {
     if (wasVisible || visible) this._request.invalidate();
   }
 
-  private _reportIfVisible(source: Source): void {
-    if (this._sources.get(source)) this._request.invalidate();
-  }
-
-  private _isVisible(source: Source): boolean {
+  private _isVisible(source: Clutter.Actor): boolean {
     if (!this._region || !source.mapped) return false;
     // An actor has no place on the stage before its first layout, which is reported like any change.
     if (!source.allocation.is_initialized()) return false;

@@ -15,6 +15,7 @@ import {
   waitForFrame,
   waitForLayout,
 } from './testUtils.js';
+import { readFrame } from './viewPixels.js';
 
 const GLASS_EVERYWHERE = {
   'module-theme-changer': false,
@@ -114,6 +115,34 @@ export function findGlass(target) {
 export function findAllGlass(root = global.stage) {
   const children = root.get_children();
   return [...children.filter(isGlass), ...children.flatMap((child) => findAllGlass(child))];
+}
+
+/** Reads many points of the shapes that a monitor shows. */
+async function readShapes(view, shapes, callback) {
+  const { layout } = view;
+  const { pixel } = await readFrame(view, callback);
+  return shapes.flatMap((shape) => {
+    const extents = shape.get_transformed_extents();
+    const [x, y] = [extents.get_x(), extents.get_y()];
+    const [width, height] = [extents.get_width(), extents.get_height()];
+    if (x < layout.x || x >= layout.x + layout.width) return [];
+    return [0.1, 0.3, 0.5, 0.7, 0.9].flatMap((column) =>
+      [0.1, 0.5, 0.9].map((row) => pixel(x + column * width, y + row * height)[1]),
+    );
+  });
+}
+
+/** Fails if a new copy would change what the glass of these surfaces shows. */
+export async function expectFreshGlass(surfaces, situation) {
+  const shapes = surfaces.map(({ shape }) => shape);
+  for (const view of global.stage.peek_stage_views()) {
+    const shown = await readShapes(view, shapes);
+    const fresh = await readShapes(view, shapes, () => {
+      for (const { target } of surfaces) findGlass(target)._request.invalidate();
+    });
+    const isFresh = shown.every((level, index) => Math.abs(level - fresh[index]) <= 1);
+    expect(isFresh, `The glass shows ${shown} instead of ${fresh} ${situation}`);
+  }
 }
 
 /** The background of the dock of a monitor, and the actor that its glass is below. */

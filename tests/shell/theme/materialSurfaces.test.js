@@ -9,6 +9,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { openPanel, waitForClipboardHistory } from '../support/clipboard.js';
 import {
   countCaptures,
+  expectFreshGlass,
   findAllGlass,
   findGlass,
   followUntil,
@@ -65,16 +66,60 @@ async function followsAnimatedMenus() {
   }
 }
 
-async function comesAndGoesWithItsMenu() {
-  const count = findAllGlass().length;
-  const menu = new PopupMenu.PopupMenu(Main.panel, 0.5, St.Side.TOP);
+/** Creates a menu that opens below the middle of something in the top bar. */
+function createMenu(source = Main.panel) {
+  const menu = new PopupMenu.PopupMenu(source, 0.5, St.Side.TOP);
   menu.addAction('Test', () => {});
   menu.actor.hide();
   Main.uiGroup.add_child(menu.actor);
+  return menu;
+}
+
+async function comesAndGoesWithItsMenu() {
+  const count = findAllGlass().length;
+  const menu = createMenu();
   menu.open({ animate: false });
   await followUntil((glass) => glass._capture, 'the new menu', menu._boxPointer, menu.box);
   menu.destroy();
   expect(findAllGlass().length === count, 'The glass outlived its menu');
+}
+
+/** Something else still fades away when a menu opens over it. */
+async function forgetsTheMenuBehindIt() {
+  const [menu, other] = [createMenu(quickSettings), createMenu(quickSettings)];
+  const content = new St.Widget({ style: 'background-color: white; height: 200px;' });
+  // The Shell wraps the Quick Settings in another actor.
+  for (const previous of [other, quickSettings.menu]) {
+    previous.box.insert_child_at_index(content, 0);
+    previous.open({ animate: false });
+    await waitForLayout();
+    previous.close({ animate: true });
+    menu.open({ animate: true });
+    await followUntil(
+      (glass) => !previous._boxPointer.visible && glass._capture,
+      'the previous menu to close',
+      menu.actor,
+      menu.box,
+    );
+    await waitForLayout();
+    await expectFreshGlass([{ target: menu.actor, shape: menu.box }], 'after another menu');
+    menu.close({ animate: false });
+    previous.box.remove_child(content);
+  }
+  for (const each of [menu, other]) each.destroy();
+}
+
+async function forgetsTheBannerBehindIt() {
+  const menu = createMenu();
+  const { source } = await showBanner();
+  await waitForFrame(() => Main.messageTray._bannerBin.y === 0, 'the banner to appear');
+  menu.open({ animate: false });
+  await waitForLayout();
+  source.destroy();
+  await waitForFrame(() => !Main.messageTray.visible, 'the banner to go away');
+  await waitForLayout();
+  await expectFreshGlass([{ target: menu.actor, shape: menu.box }], 'after a banner');
+  menu.destroy();
 }
 
 async function coversTheClipboardPanel() {
@@ -132,12 +177,19 @@ async function followsAltTab() {
   expect(theme.get_box_shadow() === null, 'The shadow of Alt+Tab stains its glass');
 
   popup._select(0, 0);
-  const { _thumbnails: windows } = popup;
+  const { _thumbnails: previous } = popup;
   await followUntil(
-    (glass) => windows.opacity === 255 && glass._capture,
+    (glass) => previous.opacity === 255 && glass._capture,
     'the windows of the application',
-    windows,
+    previous,
   );
+
+  popup._destroyThumbnails();
+  popup._createThumbnails();
+  const { _thumbnails: windows } = popup;
+  await followUntil(() => windows.opacity === 255, 'its windows again', windows);
+  await waitForLayout();
+  await expectFreshGlass([{ target: windows, shape: windows }], 'after other windows');
 
   popup.fadeAndDestroy();
   await waitForFrame(() => findAllGlass().length === count, 'Alt+Tab and its glass to go away');
@@ -263,6 +315,20 @@ async function isOpaqueInHighContrast() {
   expectGlass(AREAS, 'after the high contrast');
 }
 
+/** The Shell shows a clone of everything instead, which nothing can copy. */
+async function isOpaqueInTheZoom() {
+  const applications = new Gio.Settings({ schema_id: 'org.gnome.desktop.a11y.applications' });
+  applications.set_boolean('screen-magnifier-enabled', true);
+  try {
+    await waitForFrame(() => Main.uiGroup.opacity === 0, 'the zoom');
+    expectGlass([], 'in the zoom');
+  } finally {
+    applications.reset('screen-magnifier-enabled');
+  }
+  await waitForFrame(() => Main.uiGroup.opacity === 255, 'the end of the zoom');
+  expectGlass(AREAS, 'after the zoom');
+}
+
 async function savesPowerWithoutTheBlur() {
   const power = Gio.PowerProfileMonitor.dup_default();
   const glass = findGlass(panelBox);
@@ -330,6 +396,8 @@ export function run() {
     coversTheTopBar,
     followsAnimatedMenus,
     comesAndGoesWithItsMenu,
+    forgetsTheMenuBehindIt,
+    forgetsTheBannerBehindIt,
     coversTheClipboardPanel,
     followsBanners,
     followsOnScreenDisplays,
@@ -339,6 +407,7 @@ export function run() {
     followsItsSettings,
     blursTheWindowsThatAsk,
     isOpaqueInHighContrast,
+    isOpaqueInTheZoom,
     savesPowerWithoutTheBlur,
     leavesNothingBehind,
   ]);

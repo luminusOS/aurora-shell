@@ -64,13 +64,15 @@ async function keepsItsBlurWhileTheDockGrows() {
 async function followsTheDockToOtherParents() {
   const [{ target, dash, follow }] = getGlassDocks();
   await follow(() => dash.opacity === 255 && dash.translation_y === 0, 'the dock');
-  // The dock goes below the popups of applications in the same way.
+  // The dock goes below the menus of applications in the same way. Mutter does not paint what these
+  // cover, so a copy would show the menu.
   for (const parent of [global.window_group, Main.uiGroup]) {
     const glass = findGlass(target);
     target.get_parent().remove_child(target);
     expect(!glass.mapped, 'The glass stays without its dock');
     parent.add_child(target);
-    await follow(isBlurred, 'the glass in the new parent');
+    if (parent === Main.uiGroup) await follow(isBlurred, 'the glass in the new parent');
+    else await follow((shown) => !shown._capture, 'the glass among the windows');
     expect(findGlass(target) === glass, 'The dock got another glass');
   }
 
