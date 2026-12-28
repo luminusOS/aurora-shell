@@ -236,9 +236,11 @@ async function swapsWithoutWaiting(input) {
   await waitForIcons(dock);
   await openPreviews(input, icon, 1);
   const start = GLib.get_monotonic_time();
+  const isSwapped = () => findPopup() && !findCard('First');
+  const swap = waitForFrame(isSwapped, 'the other previews').then(GLib.get_monotonic_time);
+  // It also waits for the animations to end, which has nothing to do with the dwell.
   await input.hover(otherIcon);
-  await waitForFrame(() => findPopup() && !findCard('First'), 'the other previews');
-  const elapsed = (GLib.get_monotonic_time() - start) / 1000;
+  const elapsed = ((await swap) - start) / 1000;
   expect(elapsed < DWELL_MS, `The other previews open after ${elapsed} ms`);
 }
 
