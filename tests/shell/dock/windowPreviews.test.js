@@ -25,6 +25,7 @@ import {
   waitForLayout,
   waitForTiming,
 } from '../support/testUtils.js';
+import { readFrame } from '../support/viewPixels.js';
 import { openWindow, showWorkspace } from '../support/windows.js';
 
 const DWELL_MS = 300;
@@ -210,6 +211,23 @@ async function activatesWindows(input) {
   await waitForNoPopup('the choice');
 }
 
+async function showsWhereTheFocusIs(input) {
+  const { icon } = await openWindows(['Window']);
+  await openPreviews(input, icon, 1);
+  const [card] = findCards();
+  const [view] = global.stage.peek_stage_views();
+  for (const part of ['activate', 'close']) {
+    const button = findIn(card, part);
+    const { left, top, bottom } = getBox(button);
+    const readEdge = async () => (await readFrame(view)).pixel(left + 1, (top + bottom) / 2);
+    const before = await readEdge();
+    button.grab_key_focus();
+    await waitForTiming(300, 'animation of the style');
+    const after = await readEdge();
+    expect(before.join() !== after.join(), `The focus does not show on "${part}": ${after}`);
+  }
+}
+
 async function holdsTheDock(input) {
   const { dock, icon } = await openWindows(['Window'], { 'dock-always-show': false });
   await openPreviews(input, icon, 1);
@@ -342,6 +360,7 @@ export function run() {
       keepsTheLabelOfOthers,
       closesWindows,
       activatesWindows,
+      showsWhereTheFocusIs,
       holdsTheDock,
       swapsWithoutWaiting,
       closesWithItsIcon,

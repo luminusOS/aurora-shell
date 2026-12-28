@@ -17,7 +17,7 @@ const HIDE_DELAY = 150;
 const MAX_PREVIEW_WIDTH = 240;
 const MAX_PREVIEW_HEIGHT = 150;
 const MAX_WORK_AREA_FRACTION = 0.8;
-const CLOSE_BUTTON_OFFSET = 8;
+const CLOSE_BUTTON_OFFSET = 4;
 const OPEN_ITEM_STYLE_CLASS = 'aurora-window-preview-open';
 
 type DashWindowPreviewOptions = {
