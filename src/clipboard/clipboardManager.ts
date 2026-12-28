@@ -16,6 +16,7 @@ import { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { ManagedIdle, ManagedTimeout } from '~/core/mainLoop.ts';
 import type { SettingsManager } from '~/core/settings.ts';
 import { gettext as _ } from '~/shared/i18n.ts';
+import { destroyPanelButton } from '~/shared/ui/panelButton.ts';
 
 const AUTO_PASTE_KEY = 'clipboard-history-auto-paste';
 const INDICATOR_KEY = 'clipboard-history-indicator';
@@ -68,7 +69,7 @@ export class ClipboardManager implements ClipboardActions {
   destroy(): void {
     this._scope.dispose();
     this.panel?.destroy();
-    this._indicator?.destroy();
+    if (this._indicator) destroyPanelButton(this._indicator);
     this._previews.destroy();
     this._monitor.destroy();
     this.store.destroy();
@@ -127,7 +128,7 @@ export class ClipboardManager implements ClipboardActions {
   }
 
   private _syncIndicator(): void {
-    this._indicator?.destroy();
+    if (this._indicator) destroyPanelButton(this._indicator);
     this._indicator = this._settings.getBoolean(INDICATOR_KEY)
       ? new ClipboardIndicator((indicator) => this.togglePanel(indicator))
       : null;

@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
+import { AppMenu } from 'resource:///org/gnome/shell/ui/appMenu.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
@@ -235,6 +236,18 @@ async function opensMenusInside(dock, position, input) {
   await input.press(Clutter.KEY_Escape);
 }
 
+async function takesItsMenusAway(input) {
+  const icon = getAppIcon(await createDock({ 'dock-always-show': true }));
+  const countMenus = () =>
+    Main.uiGroup.get_children().filter(({ _delegate: menu }) => menu instanceof AppMenu).length;
+  const before = countMenus();
+  await input.click(icon, Clutter.BUTTON_SECONDARY);
+  await waitForFrame(() => icon._menu?.isOpen, 'the menu');
+  changeSettings({ 'module-dock': false });
+  expect(countMenus() === before, 'The menu of an application outlives the dock');
+  expect(Main.modalCount === 0, 'The menu keeps the input');
+}
+
 async function showsMovedIconsAtOnce() {
   const dock = await createDock({ 'dock-always-show': true });
   const [first, second] = applications;
@@ -383,6 +396,7 @@ export function run() {
     onEachEdge(showsLabelsInside),
     onEachEdge(showsLabelsInside, { 'dock-always-show': true }),
     onEachEdge(opensMenusInside),
+    takesItsMenusAway,
     showsMovedIconsAtOnce,
     onEachEdge(movesFavorites, { 'dock-always-show': true }),
     onEachEdge(fitsItsIcons),

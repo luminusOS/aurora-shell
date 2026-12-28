@@ -4,6 +4,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import { gettext as _ } from '~/shared/i18n.ts';
+import { destroyPanelButton } from '~/shared/ui/panelButton.ts';
 import type { ExtensionContext } from '~/core/context.ts';
 import { exportObject } from '~/core/exportObject.ts';
 import { LifecycleScope } from '~/core/lifecycleScope.ts';
@@ -53,7 +54,7 @@ export class DevTool {
     const indicator = new PanelMenu.Button(1, title, true);
     indicator.can_focus = false;
     indicator.reactive = false;
-    this._scope.onDispose(() => indicator.destroy());
+    this._scope.onDispose(() => destroyPanelButton(indicator));
 
     const launcher = new St.Button({
       can_focus: true,

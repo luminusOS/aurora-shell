@@ -16,6 +16,7 @@ import { parseCustomCommand, type CustomMenuCommand } from '~/panel/customComman
 import { parseCustomCommandLine, runCommandLine } from '~/panel/customCommandLine.ts';
 import { gettext as _ } from '~/shared/i18n.ts';
 import { loadIcon } from '~/shared/icons.ts';
+import { destroyPanelButton } from '~/shared/ui/panelButton.ts';
 
 const MENU_ICON_KEY = 'aurora-menu-icon';
 const HIDE_ACTIVITIES_KEY = 'aurora-menu-hide-activities';
@@ -40,7 +41,7 @@ export class AuroraMenu extends Module {
     const { settings } = this.context;
 
     const button = new PanelMenu.Button(0, 'Aurora Menu');
-    this.scope.onDispose(() => button.destroy());
+    this.scope.onDispose(() => destroyPanelButton(button));
     button.add_style_class_name('aurora-menu-button');
     const icon = new St.Icon({ style_class: 'system-status-icon aurora-menu-panel-icon' });
     followSettings(this.scope, settings, [MENU_ICON_KEY], () => {

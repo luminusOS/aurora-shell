@@ -236,6 +236,8 @@ export class AuroraDash extends Dash {
       appIcon._dot.y_align = Clutter.ActorAlign.CENTER;
     }
 
+    // The Shell leaves it on the screen, or hidden for good.
+    item.connect('destroy', () => appIcon._menu?.destroy());
     this._applications.installActivation(appIcon);
     this._windowPreviews?.attach(item);
     this._animateWhileVisible(item, app);
