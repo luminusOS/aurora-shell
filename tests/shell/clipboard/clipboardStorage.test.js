@@ -65,6 +65,33 @@ async function historyComesBack() {
   store.destroy();
 }
 
+async function onlyTheUserCanReadIt() {
+  const mode = 'unix::mode';
+  const expectPrivate = (file, permissions) => {
+    const found = file.query_info(mode, 0, null).get_attribute_uint32(mode) & 0o777;
+    if (found !== permissions) throw new Error(`${file.get_path()} has mode ${found.toString(8)}`);
+  };
+  folder.delete(null);
+  const [log, images] = ['clipboard-history.log', 'clipboard-media'].map((name) =>
+    folder.get_child(name),
+  );
+  let store = await openStore();
+  store.addText('text');
+  store = await expectSaved(store, ['text'], 'Creating the log');
+  expectPrivate(folder, 0o700);
+  expectPrivate(log, 0o600);
+
+  log.delete(null);
+  store.clear();
+  const image = new GLib.Bytes(createImage(0x111111ff));
+  await store.addImage('image/png', image, new Gio.Cancellable());
+  store = await expectSaved(store, ['Image'], 'Replacing the log');
+  expectPrivate(log, 0o600);
+  expectPrivate(images, 0o700);
+  for (const name of listImageFiles()) expectPrivate(images.get_child(name), 0o600);
+  store.destroy();
+}
+
 async function clearedTextsLeaveTheDisk() {
   let store = await openStore();
   store.addText('pinned');
@@ -235,6 +262,7 @@ export async function run() {
   await runClipboardScenarios(
     [
       historyComesBack,
+      onlyTheUserCanReadIt,
       clearedTextsLeaveTheDisk,
       changesDuringWritesAreSavedOnce,
       failedWritesAreTriedAgain,

@@ -15,6 +15,7 @@ import {
   waitForLayout,
   waitForTiming,
 } from './support/testUtils.js';
+import { TrayClient } from './support/trayClient.js';
 
 let listLeftovers = null;
 
@@ -112,6 +113,7 @@ export async function run() {
   await ensureOverviewHidden();
   for (const key of listModules()) changeSettings({ [key]: false });
   await waitForLayout();
+  new TrayClient({ IconName: 'face-smile-symbolic' }).registerWithEveryTray();
   listLeftovers = trackLeftovers();
   await runScenarios([leaveNothing, leaveNothingWhenTheyFail, leaveNothingWithTheExtension]);
 }

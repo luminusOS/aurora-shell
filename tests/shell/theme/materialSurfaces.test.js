@@ -24,6 +24,7 @@ import {
   changeSettings,
   ensureOverviewHidden,
   expect,
+  getAuroraSettings,
   waitForFrame,
   waitForLayout,
 } from '../support/testUtils.js';
@@ -287,10 +288,18 @@ async function followsItsSettings() {
   expectGlass(AREAS, 'with every setting on');
 }
 
+/** Turning the module on should not change more than that. */
+async function startsWithTheTopBarAndTheDock() {
+  const settings = getAuroraSettings();
+  for (const area of AREAS) settings.reset(`shell-background-effects-${area}`);
+  expectGlass(['panel', 'dock'], 'by default');
+}
+
 async function blursTheWindowsThatAsk() {
   const getRadius = () => global.compositor.get_background_blur_params()[0];
   const original = getRadius();
   const { radius } = findGlass(panelBox)._look;
+  expect(original > 0, 'The windows have no blur');
   expect(Math.abs(original - radius) > 1, 'The glass has the radius of Mutter');
   changeSettings({ 'shell-background-effects-window': true });
   expect(Math.abs(getRadius() - radius) < 0.01, `The windows use ${getRadius()}`);
@@ -407,6 +416,7 @@ export function run() {
     leavesTheInputToTheShell,
     showsTheWorkspaceThatIsBehindIt,
     followsItsSettings,
+    startsWithTheTopBarAndTheDock,
     blursTheWindowsThatAsk,
     isOpaqueInHighContrast,
     isOpaqueInTheZoom,
