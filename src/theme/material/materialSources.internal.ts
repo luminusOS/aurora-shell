@@ -40,12 +40,15 @@ export class MaterialSources {
     this._watchGroup(Main.layoutManager.overviewGroup);
 
     // What is open before the glass ends up behind it, such as the previous menu, which the Shell
-    // may wrap in another actor. What opens later goes on top, except for the animation between
-    // workspaces.
-    for (const child of Main.uiGroup.get_children())
+    // may wrap in another actor. What opens later goes on top, except for the notifications and
+    // the animation between workspaces.
+    for (const child of Main.uiGroup.get_children()) {
+      const mayBeBehind = child.mapped || child === Main.messageTray;
+      if (!mayBeBehind) continue;
+
       for (const actor of [child, ...child.get_children()])
-        if (actor.mapped && !target.contains(actor) && !actor.contains(glass))
-          this._addSource(actor);
+        if (!target.contains(actor) && !actor.contains(glass)) this._addSource(actor);
+    }
     Main.uiGroup.connectObject(
       'child-added',
       (_group: Clutter.Actor, child: Clutter.Actor) => {

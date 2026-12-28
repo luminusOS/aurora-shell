@@ -9,6 +9,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { openPanel, waitForClipboardHistory } from '../support/clipboard.js';
 import {
   countCaptures,
+  createDesktop,
   expectFreshGlass,
   findAllGlass,
   findGlass,
@@ -110,17 +111,30 @@ async function forgetsTheMenuBehindIt() {
   for (const each of [menu, other]) each.destroy();
 }
 
-async function forgetsTheBannerBehindIt() {
+/** The Shell shows it below the menu, whichever of them comes first. */
+async function followsTheBannerBehindIt() {
+  changeSettings({ 'shell-background-effects-notification': false });
+  const desktop = createDesktop('white');
   const menu = createMenu();
-  const { source } = await showBanner();
-  await waitForFrame(() => Main.messageTray._bannerBin.y === 0, 'the banner to appear');
-  menu.open({ animate: false });
-  await waitForLayout();
-  source.destroy();
-  await waitForFrame(() => !Main.messageTray.visible, 'the banner to go away');
-  await waitForLayout();
-  await expectFreshGlass([{ target: menu.actor, shape: menu.box }], 'after a banner');
-  menu.destroy();
+  const surface = { target: menu.actor, shape: menu.box };
+  try {
+    for (const comesFirst of [true, false]) {
+      if (!comesFirst) menu.open({ animate: false });
+      const { source } = await showBanner();
+      await waitForFrame(() => Main.messageTray._bannerBin.y === 0, 'the banner to appear');
+      menu.open({ animate: false });
+      await waitForLayout();
+      await expectFreshGlass([surface], 'over a banner');
+      source.destroy();
+      await waitForFrame(() => !Main.messageTray.visible, 'the banner to go away');
+      await waitForLayout();
+      await expectFreshGlass([surface], 'after a banner');
+      menu.close({ animate: false });
+    }
+  } finally {
+    menu.destroy();
+    desktop.destroy();
+  }
 }
 
 async function coversTheClipboardPanel() {
@@ -408,7 +422,7 @@ export function run() {
     followsAnimatedMenus,
     comesAndGoesWithItsMenu,
     forgetsTheMenuBehindIt,
-    forgetsTheBannerBehindIt,
+    followsTheBannerBehindIt,
     coversTheClipboardPanel,
     followsBanners,
     followsOnScreenDisplays,
