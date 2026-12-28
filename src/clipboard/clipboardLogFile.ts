@@ -125,18 +125,7 @@ export class ClipboardLogFile {
         this._file.append_to_async(Gio.FileCreateFlags.PRIVATE, WRITE_PRIORITY, null, callback),
       (result) => this._file.append_to_finish(result),
     );
-    const input = Gio.MemoryInputStream.new_from_bytes(new TextEncoder().encode(operations));
-    await callAsync(
-      (callback) =>
-        output.splice_async(
-          input,
-          Gio.OutputStreamSpliceFlags.CLOSE_SOURCE | Gio.OutputStreamSpliceFlags.CLOSE_TARGET,
-          WRITE_PRIORITY,
-          null,
-          callback,
-        ),
-      (result) => output.splice_finish(result),
-    );
+    await writeAndClose(output, operations);
   }
 
   private async _replaceFile(): Promise<void> {
@@ -144,19 +133,48 @@ export class ClipboardLogFile {
     this._operations = operations.length;
     this._outdated = false;
 
-    // GIO never finishes writing empty contents.
-    const contents = new TextEncoder().encode(operations.join('') || '\n');
-    await callAsync(
+    const output = await callAsync(
       (callback) =>
-        this._file.replace_contents_bytes_async(
-          contents,
+        this._file.replace_async(
           null,
           false,
           Gio.FileCreateFlags.PRIVATE,
+          WRITE_PRIORITY,
           null,
           callback,
         ),
-      (result) => this._file.replace_contents_finish(result),
+      (result) => this._file.replace_finish(result),
     );
+    await writeAndClose(output, operations.join(''));
   }
+}
+
+async function writeAndClose(output: Gio.FileOutputStream, operations: string): Promise<void> {
+  const close = (cancellable: Gio.Cancellable | null) =>
+    callAsync(
+      (callback) => output.close_async(WRITE_PRIORITY, cancellable, callback),
+      (result) => output.close_finish(result),
+    );
+
+  const input = Gio.MemoryInputStream.new_from_bytes(new TextEncoder().encode(operations));
+  try {
+    await callAsync(
+      (callback) =>
+        output.splice_async(
+          input,
+          Gio.OutputStreamSpliceFlags.CLOSE_SOURCE,
+          WRITE_PRIORITY,
+          null,
+          callback,
+        ),
+      (result) => output.splice_finish(result),
+    );
+  } catch (error) {
+    // Any other way to close it would replace the file with the part that fits on a full disk.
+    const cancelled = new Gio.Cancellable();
+    cancelled.cancel();
+    await close(cancelled).catch(() => {});
+    throw error;
+  }
+  await close(null);
 }

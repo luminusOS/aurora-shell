@@ -2,7 +2,7 @@ import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import type { ClipboardEntry } from '~/clipboard/clipboardLog.ts';
+import type { ClipboardEntry, ImageEntry } from '~/clipboard/clipboardLog.ts';
 import { callAsync } from '~/core/callAsync.ts';
 import { isIOError } from '~/core/ioErrors.ts';
 import { logger } from '~/core/logger.ts';
@@ -51,41 +51,46 @@ export class ClipboardImages {
     deleteFile(thumbnailPathFor(path));
   }
 
-  /** Deletes the files that no entry uses, and leaves out the entries that lost theirs. */
+  /** Deletes the files that no entry uses, and leaves out the entries that lost part of theirs. */
   async reconcile(entries: ClipboardEntry[]): Promise<ClipboardEntry[]> {
-    let names: Set<string>;
+    let sizes: Map<string, number>;
     try {
-      names = await this._listFiles();
+      sizes = await this._listFiles();
     } catch (error) {
       logger.warn('Failed to list clipboard images:', { prefix: LOG_PREFIX }, error);
       return entries;
     }
 
-    // The rest of the path can differ, because the home directory may be reached through a link.
-    const kept = entries.filter(
-      (entry) => entry.kind === 'text' || names.has(GLib.path_get_basename(entry.filePath)),
-    );
+    const isWhole = ({ filePath, contentKey }: ImageEntry): boolean => {
+      // The rest of the path can differ, because the home directory may be reached through a link.
+      const size = sizes.get(GLib.path_get_basename(filePath));
+      // The key has the size of the image. A power failure can leave less of it.
+      const [, expected] = /:(\d+)-/.exec(contentKey) || [];
+      return size !== undefined && (!expected || Number(expected) === size);
+    };
+    const kept = entries.filter((entry) => entry.kind === 'text' || isWhole(entry));
     for (const entry of kept) {
       if (entry.kind === 'text') continue;
 
-      names.delete(GLib.path_get_basename(entry.filePath));
-      names.delete(GLib.path_get_basename(thumbnailPathFor(entry.filePath)));
+      sizes.delete(GLib.path_get_basename(entry.filePath));
+      sizes.delete(GLib.path_get_basename(thumbnailPathFor(entry.filePath)));
     }
 
-    for (const name of names) {
+    for (const name of sizes.keys()) {
       if (ENTRY_FILE.test(name)) deleteFile(GLib.build_filenamev([this._directory, name]));
     }
     return kept;
   }
 
-  private async _listFiles(): Promise<Set<string>> {
+  /** The size of each file, by name. */
+  private async _listFiles(): Promise<Map<string, number>> {
     const directory = Gio.File.new_for_path(this._directory);
-    const names = new Set<string>();
+    const sizes = new Map<string, number>();
     try {
       const files = await callAsync(
         (callback) =>
           directory.enumerate_children_async(
-            'standard::name',
+            'standard::name,standard::size',
             Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
             GLib.PRIORITY_DEFAULT,
             null,
@@ -93,11 +98,11 @@ export class ClipboardImages {
           ),
         (result) => directory.enumerate_children_finish(result),
       );
-      for await (const file of files) names.add(file.get_name());
+      for await (const file of files) sizes.set(file.get_name(), file.get_size());
     } catch (error) {
       if (!isIOError(error, Gio.IOErrorEnum.NOT_FOUND)) throw error;
     }
-    return names;
+    return sizes;
   }
 }
 

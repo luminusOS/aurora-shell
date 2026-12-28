@@ -13,6 +13,7 @@ import {
   EXTENSION_UUID,
   waitForCondition,
   waitForExtension,
+  waitForFrame,
   waitForTiming,
 } from '../support/testUtils.js';
 
@@ -91,7 +92,7 @@ async function changesDuringWritesAreSavedOnce() {
   store.clear();
   store.addText('third');
 
-  const replacing = holdMethod(Gio.File.prototype, 'replace_contents_bytes_async');
+  const replacing = holdMethod(Gio.File.prototype, 'replace_async');
   appending.release();
   await replacing.started;
   store.addText('fourth');
@@ -144,6 +145,27 @@ async function failedWritesAreTriedAgain() {
   store.destroy();
 }
 
+async function fullDiskKeepsTheOldLog() {
+  let store = await openStore();
+  store.addText('saved');
+  store = await expectSaved(store, ['saved'], 'Reopening');
+  const before = readLog();
+
+  const { splice_finish: finishSplice } = Gio.OutputStream.prototype;
+  Gio.OutputStream.prototype.splice_finish = function (result) {
+    finishSplice.call(this, result);
+    throw new Error('No space left on device');
+  };
+  try {
+    store.clear();
+    await waitForFrame(() => store._log._retry.active, 'the write that fails');
+  } finally {
+    Gio.OutputStream.prototype.splice_finish = finishSplice;
+  }
+  if (readLog() !== before) throw new Error('A write that failed replaced the log');
+  store.destroy();
+}
+
 async function damagedLogLosesOnlyWhatIsDamaged() {
   let store = await openStore();
   store.addText('first');
@@ -177,10 +199,11 @@ async function longLogIsWrittenAgain() {
 
 async function imagesAndTheirFilesStayTogether() {
   let store = await openStore();
-  for (const color of [0x111111ff, 0x222222ff])
+  for (const color of [0x111111ff, 0x222222ff, 0x333333ff])
     await store.addImage('image/png', new GLib.Bytes(createImage(color)), new Gio.Cancellable());
-  const [lost, kept] = store.search('');
+  const [lost, cut, kept] = store.search('');
   Gio.File.new_for_path(lost.filePath).delete(null);
+  Gio.File.new_for_path(cut.filePath).replace_contents('cut', null, false, 0, null);
   const name = GLib.path_get_basename(kept.filePath);
   const thumbnail = name.replace('.png', '.thumb.png');
 
@@ -188,7 +211,7 @@ async function imagesAndTheirFilesStayTogether() {
   for (const orphan of [`7.${uuid}.png`, `7.${uuid}.thumb.png`, `1.png.${uuid}.tmp`, 'other.tmp'])
     folder.get_child('clipboard-media').get_child(orphan).create(0, null).close(null);
 
-  store = await expectSaved(store, ['Image'], 'A lost image');
+  store = await expectSaved(store, ['Image'], 'A lost image and an incomplete one');
   if (store.search('')[0].filePath !== kept.filePath) throw new Error('The wrong image came back');
   const files = listImageFiles().join();
   if (files !== [name, thumbnail, 'other.tmp'].sort().join())
@@ -215,6 +238,7 @@ export async function run() {
       clearedTextsLeaveTheDisk,
       changesDuringWritesAreSavedOnce,
       failedWritesAreTriedAgain,
+      fullDiskKeepsTheOldLog,
       damagedLogLosesOnlyWhatIsDamaged,
       longLogIsWrittenAgain,
       imagesAndTheirFilesStayTogether,

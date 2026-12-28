@@ -107,6 +107,19 @@ test('a damaged log keeps the operations that can be read', () => {
   assert.equal(parseClipboardLog(addAll(alpha).trimEnd()).damaged, true);
 });
 
+test('incomplete operations do not take the others along', () => {
+  for (const operation of [
+    null,
+    { op: 'add', id: '9', text: 'no kind', contentKey: 'text:no kind', timestamp: 9 },
+    { op: 'add', id: '9', text: 'no key', kind: 'text', timestamp: 9 },
+    { op: 'add', ...image, filePath: undefined },
+  ]) {
+    const log = parseClipboardLog(addAll(alpha) + JSON.stringify(operation) + '\n' + addAll(beta));
+    assert.deepEqual(log.entries, [alpha, beta]);
+    assert.equal(log.damaged, true);
+  }
+});
+
 test('replay matches a reference that keeps two lists', () => {
   let randomState = 0x5eed1234;
   const random = (limit: number): number => {
