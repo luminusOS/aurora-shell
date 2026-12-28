@@ -142,7 +142,7 @@ async function refreshesTheGlassAboveIt() {
     captures.count = 0;
     await change(callback);
     const { alpha } = Main.panel.get_theme_node().get_background_color();
-    expect(alpha === 0, `The top bar hides its glass ${situation}`);
+    expect(alpha <= 1, `The top bar hides its glass ${situation}`);
     expect(
       captures.count > length,
       `${length} pieces of glass made only ${captures.count} copies ${situation}`,

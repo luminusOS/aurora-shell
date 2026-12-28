@@ -28,8 +28,12 @@ type SurfaceState = { area: MaterialArea; look: MaterialLook | null };
 
 const SETTINGS = 'shell-background-effects';
 
-/** Keeps text readable without the blur, which saving power turns off. */
+/** Least tint without the blur, which saving power turns off. */
 const MIN_PLAIN_OPACITY = 0.76;
+
+/** The same where there is text to read, which would mix with that of the windows behind it. */
+const MIN_PLAIN_TEXT_OPACITY = 0.95;
+const TEXT_AREAS: MaterialArea[] = ['menu', 'notification', 'switcher'];
 
 /** Gives glass to the surfaces of each area, as the settings, contrast and power profile allow. */
 export class Material {
@@ -104,6 +108,7 @@ export class Material {
     });
     if (!this._power.power_saver_enabled) return look;
 
-    return { radius: 0, tintOpacity: Math.max(look.tintOpacity, MIN_PLAIN_OPACITY) };
+    const minimum = TEXT_AREAS.includes(area) ? MIN_PLAIN_TEXT_OPACITY : MIN_PLAIN_OPACITY;
+    return { radius: 0, tintOpacity: Math.max(look.tintOpacity, minimum) };
   }
 }

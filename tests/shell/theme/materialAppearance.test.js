@@ -1,6 +1,7 @@
 import Gio from 'gi://Gio';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import { getCard, openPanel, waitForClipboardHistory } from '../support/clipboard.js';
 import {
   createDesktop,
   getDockShape,
@@ -13,7 +14,14 @@ import { readFrame } from '../support/viewPixels.js';
 
 const DESKTOP = 'rgb(224, 224, 224)';
 
-const { menu } = Main.panel.statusArea.quickSettings;
+const { dateMenu, quickSettings } = Main.panel.statusArea;
+const { menu } = quickSettings;
+const interfaceSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
+
+async function useVariant(variant) {
+  interfaceSettings.set_string('color-scheme', `prefer-${variant}`);
+  await waitForFrame(() => Main.getStyleVariant() === variant, `the ${variant} variant`);
+}
 
 /** Reads the gray level in the middle of each widget, without what is inside them. */
 async function readLevels(shapes) {
@@ -40,14 +48,12 @@ async function mixesTheThemeWithTheDesktop() {
   dash._dashContainer.opacity = 0;
   menu.open({ animate: false });
   const { banner, source } = await showBanner();
-  const interfaceSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
 
   for (const [variant, bars, others] of [
     ['light', 230, 244],
     ['dark', 90, 90],
   ]) {
-    interfaceSettings.set_string('color-scheme', `prefer-${variant}`);
-    await waitForFrame(() => Main.getStyleVariant() === variant, `the ${variant} variant`);
+    await useVariant(variant);
     const osd = showOsd();
     const shapes = [Main.panel, dock, menu.box, banner, osd._hbox];
     await waitForFrame(
@@ -61,7 +67,49 @@ async function mixesTheThemeWithTheDesktop() {
   menu.close({ animate: false });
 }
 
+async function keepsTheLineBelowTheBar() {
+  await useVariant('light');
+  const [view] = global.stage.peek_stage_views();
+  const { pixel } = await readFrame(view);
+  const { height } = Main.panel;
+  const [[inside], [line]] = [pixel(300, height - 3), pixel(300, height - 1)];
+  expect(line < inside - 5, `The last row of the bar is ${line} below ${inside}`);
+}
+
+/** The color of a widget in some state, from transparent to opaque. */
+function getAlpha(widget, state) {
+  if (state) widget.add_style_pseudo_class(state);
+  const { alpha } = widget.get_theme_node().get_background_color();
+  if (state) widget.remove_style_pseudo_class(state);
+  return alpha;
+}
+
+/** The Shell has colors for opaque surfaces, which would show on glass or vanish in it. */
+async function changesTheColorsOnGlass() {
+  dateMenu.menu.open({ animate: false });
+  const days = dateMenu._calendar._buttons;
+  const opaque = days.filter((day) => getAlpha(day) > 0);
+  const isToday = opaque.length === 1 && opaque[0].has_style_class_name('calendar-today');
+  expect(isToday, `${opaque.length} days have a background`);
+  for (const state of ['hover', 'focus', 'selected', 'active']) {
+    const alpha = getAlpha(days[0], state);
+    expect(alpha > 0 && alpha < 128, `A day has the alpha ${alpha} on ${state}`);
+  }
+  dateMenu.menu.close({ animate: false });
+}
+
+async function keepsTheCardsOpaque() {
+  await useVariant('light');
+  await waitForClipboardHistory();
+  const panel = await openPanel('A text');
+  const card = getCard('A text');
+  for (const state of [null, 'hover', 'active', 'selected'])
+    expect(getAlpha(card, state) === 255, `The card is translucent on ${state}`);
+  panel.destroy();
+}
+
 async function followsTheStyle() {
+  await useVariant('dark');
   for (const [style, thickness, opacity, expected] of [
     ['frosty', 0, 0, 90],
     ['glassy', 0, 0, 147],
@@ -92,7 +140,14 @@ export async function run() {
   createDesktop(DESKTOP);
   // At the bottom, the dock would be behind the on-screen display.
   await runGlassScenarios(
-    [mixesTheThemeWithTheDesktop, followsTheStyle, darkensWithQuickSettings],
+    [
+      mixesTheThemeWithTheDesktop,
+      keepsTheLineBelowTheBar,
+      changesTheColorsOnGlass,
+      keepsTheCardsOpaque,
+      followsTheStyle,
+      darkensWithQuickSettings,
+    ],
     {
       'dock-position': 'left',
     },

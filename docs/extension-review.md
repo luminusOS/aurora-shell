@@ -85,7 +85,7 @@ The DevTool preferences migration was checked on 2026-11-19. The production ZIP 
 
 ## Frosted Glass
 
-Frosted Glass is off by default. Once it is on, the top bar and the dock have glass, while menus, notifications and on-screen displays, Alt+Tab, the overview, and the blur of windows have switches of their own that are off by default. High Contrast and the zoom of the whole screen make every surface opaque. Power Saver leaves only the tint, without copying the screen. None of them changes a setting.
+Frosted Glass is off by default. Once it is on, the top bar and the dock have glass, while menus, notifications and on-screen displays, Alt+Tab, the overview, and the blur of windows have switches of their own that are off by default. High Contrast and the zoom of the whole screen make every surface opaque. Power Saver leaves only the tint, stronger where there is text, without copying the screen. None of them changes a setting.
 
 `Material` belongs to the scope of the module that uses it, Frosted Glass or the dock, and follows the settings, `Gio.PowerProfileMonitor` and `St.Settings`. It holds one `MaterialBackdrop` for each surface, an actor that takes no input and sits right below the surface as its sibling. It destroys them with the scope, or with the surface if that comes first. Nothing is reparented and no prototype is patched.
 

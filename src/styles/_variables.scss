@@ -42,6 +42,15 @@ $aurora-accent-focus-ring: rgba(53, 132, 228, 0.7);
 $aurora-accent-drop-border: rgba(53, 132, 228, 0.8);
 $aurora-accent-drop-bg: rgba(53, 132, 228, 0.2);
 
+// The color of the submenus of the Shell
+$aurora-submenu-bg: color.adjust(#36363a, $lightness: 13%);
+
+// Fills and texts that keep a contrast of 4.5 on Frosty, whatever is behind it
+$aurora-glass-button-bg: rgba(255, 255, 255, 0.1);
+$aurora-glass-highlight-bg: rgba(255, 255, 255, 0.12);
+$aurora-glass-active-bg: rgba(255, 255, 255, 0.2);
+$aurora-glass-dim-fg: rgba(255, 255, 255, 0.8);
+
 // Shared surface decoration
 $aurora-surface-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
 $aurora-surface-border: 1px solid rgba(0, 0, 0, 0.05);
@@ -70,6 +79,13 @@ $aurora-tray-tooltip-fg: #eeeeee;
   $aurora-overview-fg: palette.$dark-1;
 
   $aurora-workspace-thumbnail-bg: palette.$light-3;
+
+  $aurora-submenu-bg: color.adjust(palette.$light-1, $lightness: -17%);
+
+  $aurora-glass-button-bg: rgba(0, 0, 0, 0.1);
+  $aurora-glass-highlight-bg: rgba(0, 0, 0, 0.12);
+  $aurora-glass-active-bg: rgba(0, 0, 0, 0.2);
+  $aurora-glass-dim-fg: rgba(0, 0, 0, 0.8);
 
   $aurora-tooltip-bg: palette.$light-1;
   $aurora-tooltip-fg: palette.$dark-1;

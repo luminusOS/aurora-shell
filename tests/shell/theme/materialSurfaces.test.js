@@ -332,13 +332,15 @@ async function isOpaqueInTheZoom() {
 async function savesPowerWithoutTheBlur() {
   const power = Gio.PowerProfileMonitor.dup_default();
   const glass = findGlass(panelBox);
+  const menuGlass = findGlass(dateMenu.menu._boxPointer);
   Object.defineProperty(power, 'power_saver_enabled', { value: true, configurable: true });
   try {
     changeSettings({ 'shell-background-effects-style': 'glassy' });
     power.notify('power-saver-enabled');
     await waitForLayout();
     expect(!glass._capture && !glass._request, 'The glass still copies the screen');
-    expect(glass._look.tintOpacity >= 0.76, `The tint is too thin: ${glass._look.tintOpacity}`);
+    const tints = [glass, menuGlass].map(({ _look: look }) => look.tintOpacity);
+    expect(`${tints}` === '0.76,0.95', `The bar and the menus have these tints: ${tints}`);
   } finally {
     delete power.power_saver_enabled;
     changeSettings({ 'shell-background-effects-style': 'frosty' });

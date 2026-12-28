@@ -1,9 +1,16 @@
 @use 'variables' as vars;
 
 $clipboard-destructive-bg: #c01c28;
+$clipboard-hover-bg: st-mix(vars.$aurora-overview-hover-bg, vars.$aurora-overview-folder-bg, 55%);
+$clipboard-active-bg: vars.$aurora-overview-active-bg;
+$clipboard-selected-bg: vars.$aurora-overview-selected-bg;
 
 @if vars.$variant == 'light' {
   $clipboard-destructive-bg: #e01b24;
+  // The cards are opaque, and have to stay so on glass
+  $clipboard-hover-bg: st-mix(#000000, vars.$aurora-overview-folder-bg, 4%);
+  $clipboard-active-bg: st-mix(#000000, vars.$aurora-overview-folder-bg, 8%);
+  $clipboard-selected-bg: st-mix(#000000, vars.$aurora-overview-folder-bg, 6%);
 }
 
 .aurora-clipboard-panel {
@@ -62,15 +69,15 @@ $clipboard-destructive-bg: #c01c28;
   border: vars.$aurora-surface-border;
 
   &:hover {
-    background-color: st-mix(vars.$aurora-overview-hover-bg, vars.$aurora-overview-folder-bg, 55%);
+    background-color: $clipboard-hover-bg;
   }
 
   &:active {
-    background-color: vars.$aurora-overview-active-bg;
+    background-color: $clipboard-active-bg;
   }
 
   &:selected {
-    background-color: vars.$aurora-overview-selected-bg;
+    background-color: $clipboard-selected-bg;
     box-shadow: inset 0 0 0 2px vars.$aurora-accent-focus-ring;
   }
 }
