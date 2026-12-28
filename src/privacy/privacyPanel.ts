@@ -19,18 +19,17 @@ export class PrivacyPanel extends Module {
         actor.ease({ opacity, duration, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
     };
     let hasPointer = false;
-    const sync = (): void => {
-      if (hasPointer || !indicator.visible) fade(255);
-      else if (!Main.overview.visible) fade(0);
-    };
+    const sync = (): void => fade(hasPointer || !indicator.visible ? 255 : 0);
 
     const motionController = new Clutter.MotionController();
-    const setPointer = (isInside: boolean): void => {
-      hasPointer = isInside;
+    motionController.connect('enter', () => {
+      hasPointer = true;
       sync();
-    };
-    motionController.connect('enter', () => setPointer(true));
-    motionController.connect('leave', () => setPointer(false));
+    });
+    motionController.connect('leave', () => {
+      hasPointer = false;
+      if (!Main.overview.visible) sync();
+    });
     panel.add_action(motionController);
     this.scope.onDispose(() => {
       panel.remove_action(motionController);

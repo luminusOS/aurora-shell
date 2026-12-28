@@ -42,6 +42,13 @@ async function hidesThePanel(input) {
   await waitForFrame(isWhole, 'the panel to come back');
 }
 
+async function hidesThePanelInTheOverview() {
+  Main.overview.show();
+  await waitForFrame(() => !Main.overview.animationInProgress, 'the overview');
+  indicator.show();
+  await waitForFrame(isHidden, 'the panel to hide in the overview');
+}
+
 async function hidesThePanelAfterTheOverview(input) {
   indicator.show();
   await input.hover(quickSettings);
@@ -100,7 +107,13 @@ export async function run() {
   interfaceSettings.set_boolean('enable-hot-corners', false);
   const input = createInput();
   await runScenarios(
-    [hidesThePanel, hidesThePanelAfterTheOverview, givesThePanelBack, mutesNotifications],
+    [
+      hidesThePanel,
+      hidesThePanelInTheOverview,
+      hidesThePanelAfterTheOverview,
+      givesThePanelBack,
+      mutesNotifications,
+    ],
     async (scenario) => {
       await input.moveTo(AWAY);
       notifications.reset('show-banners');
