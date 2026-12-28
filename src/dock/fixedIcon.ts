@@ -61,6 +61,7 @@ export class FixedIcon extends DashItemContainer {
     });
     menuGesture.connect('recognize', () => this._menu.toggle());
     button.add_action(menuGesture);
+    button.connect('popup-menu', () => this._menu.open());
   }
 
   get menuIsOpen(): boolean {
