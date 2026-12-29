@@ -73,7 +73,7 @@ export class MyModule extends Module {
 
 The top bar keeps the menus of its buttons, so take a button away with `destroyPanelButton()`, which makes it let go of them.
 
-Anything created after `enable()` must have an owner: signals, GLib sources, D-Bus subscriptions, cancellables, patches, actors, menus, and global settings changes. Cleanups run in reverse order, which matters when later resources depend on earlier ones. Objects that live as long as the module take its scope as their first argument; an actor cleans up in its own `destroy()`.
+Anything created after `enable()` must have an owner: signals, GLib sources, D-Bus subscriptions, cancellables, patches, actors, menus, and global settings changes. Cleanups run in reverse order, which matters when later resources depend on earlier ones. Objects that live as long as the module take its scope as their first argument; an actor that comes and goes cleans up in its own `destroy()`.
 
 These helpers cover the usual cases:
 
