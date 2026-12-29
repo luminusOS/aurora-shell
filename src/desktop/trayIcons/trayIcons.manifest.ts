@@ -4,7 +4,7 @@ import type { ModuleManifest } from '~/module.ts';
 export const manifest: ModuleManifest = {
   key: 'tray-icons',
   settingsKey: 'module-tray-icons',
-  section: 'dock-panel',
+  section: 'top-bar',
   title: _('Tray Icons'),
   subtitle: _('System tray with SNI and background app icons'),
   runtime: { roles: ['desktop'], scope: 'session' },

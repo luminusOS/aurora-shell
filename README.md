@@ -21,10 +21,14 @@ Most modules are enabled by default. Auto Theme Switcher, Frosted Glass, Vela VP
 
 | Area | Modules |
 | --- | --- |
-| Dock and panel | Dock, Aurora Menu, Power Menu Avatar, Volume Mixer, External Display Brightness, Low Battery Percentage, Lock Key Indicators, Bluetooth Menu, Weather Clock, Calendar Reminders, Tray Icons |
-| Appearance | Theme Changer, Icon Weave, App Search Tooltip, Auto Theme Switcher, Frosted Glass |
-| Behavior | Skip Overview on Login, Pip On Top, Focus Launched Windows, Capture Tools, XWayland Indicator, Vela VPN Quick Settings, Wiggle Cursor |
-| Privacy and clipboard | Privacy, Clipboard History |
+| Dock | Dock |
+| Top bar | Aurora Menu, Low Battery Percentage, Lock Key Indicators, Weather Clock, Calendar Reminders, Tray Icons |
+| Quick Settings | Power Menu Avatar, Volume Mixer, External Display Brightness, Vela VPN Quick Settings, Bluetooth Menu |
+| Appearance | Theme Changer, Frosted Glass, Icon Weave, Auto Theme Switcher |
+| Behavior | Skip Overview on Login, Pip On Top, Focus Launched Windows, XWayland Indicator, App Search Tooltip, Wiggle Cursor |
+| Screenshots | Capture Tools |
+| Clipboard | Clipboard History |
+| Privacy | Privacy |
 
 Low Battery Percentage shows GNOME's battery percentage while the battery discharges below 30%, and leaves it alone if you already turned it on. Vela VPN Quick Settings routes the Quick Settings VPN toggle through Vela's D-Bus API; its fallback to GNOME Shell's own VPN handling is off by default.
 
@@ -85,7 +89,7 @@ Open the preferences from the Extensions app, or run:
 gnome-extensions prefs aurora-shell@luminusos.github.io
 ```
 
-Each module has its own switch, and modules with options show them below it.
+The sidebar has a page for each area of the table above. Each module has its own switch, and modules with options show them below it. Press <kbd>Ctrl</kbd>+<kbd>F</kbd> to search them all.
 
 ## Develop
 

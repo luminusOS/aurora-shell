@@ -1,10 +1,10 @@
 import type Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
-import GeneralPreferences from './preferences/generalPreferences.ts';
+import AuroraShellPreferences from './preferences/preferencesWindow.ts';
 import { createDeveloperPage } from './dev/preferencesPage.ts';
 import { DEVTOOL_INTERFACE, DEVTOOL_PATH } from './dev/protocol.ts';
 
-export default class DevelopmentPreferences extends GeneralPreferences {
+export default class DevelopmentPreferences extends AuroraShellPreferences {
   override async fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
     await super.fillPreferencesWindow(window);
     const page = createDeveloperPage(window);

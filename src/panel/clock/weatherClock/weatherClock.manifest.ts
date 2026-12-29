@@ -4,7 +4,7 @@ import type { ModuleManifest } from '~/module.ts';
 export const manifest: ModuleManifest = {
   key: 'weather-clock',
   settingsKey: 'module-weather-clock',
-  section: 'dock-panel',
+  section: 'top-bar',
   title: _('Weather Clock'),
   subtitle: _('Shows GNOME Weather next to the clock'),
   options: [

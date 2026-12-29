@@ -19,7 +19,7 @@ export const manifest: ModuleManifest = {
 };
 ```
 
-`key` identifies the runtime factory and documentation entry. `settingsKey` is the master switch. Choose one existing section: `dock-panel`, `appearance`, `behavior`, or `privacy-clipboard`.
+`key` identifies the runtime factory and documentation entry. `settingsKey` is the master switch. Choose one existing section, which is a page of the preferences: `dock`, `top-bar`, `quick-settings`, `appearance`, `behavior`, `screenshots`, `clipboard`, or `privacy`.
 
 Runtime policy is optional. Its defaults are `{ roles: ['desktop'], scope: 'session' }`. Add policy only when the feature differs from that default:
 

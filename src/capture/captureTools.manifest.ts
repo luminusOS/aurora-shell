@@ -4,7 +4,7 @@ import type { ModuleManifest } from '~/module.ts';
 export const manifest: ModuleManifest = {
   key: 'capture-tools',
   settingsKey: 'module-capture-tools',
-  section: 'behavior',
+  section: 'screenshots',
   title: _('Capture Tools'),
   subtitle: _('Show annotation tools when the screenshot interface opens'),
   options: [

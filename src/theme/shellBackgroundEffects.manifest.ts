@@ -6,7 +6,7 @@ const CUSTOM_STYLE = { setting: 'shell-background-effects-style', value: 'custom
 export const manifest: ModuleManifest = {
   key: 'shell-background-effects',
   settingsKey: 'module-shell-background-effects',
-  section: 'dock-panel',
+  section: 'appearance',
   title: _('Frosted Glass'),
   subtitle: _('Blurs what is behind the top bar, the dock and other parts of the Shell'),
   options: [

@@ -1,1 +1,1 @@
-export { default } from './preferences/generalPreferences.ts';
+export { default } from './preferences/preferencesWindow.ts';

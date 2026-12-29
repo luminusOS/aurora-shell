@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aurora-shell\n"
 "Report-Msgid-Bugs-To: https://github.com/luminusOS/aurora-shell/issues\n"
-"POT-Creation-Date: 2026-12-28 13:21-0300\n"
+"POT-Creation-Date: 2026-12-28 22:17-0300\n"
 "PO-Revision-Date: 2026-07-16 09:20-0300\n"
 "Last-Translator: Aurora Shell Contributors\n"
 "Language-Team: Portuguese (Brazil)\n"
@@ -194,14 +194,14 @@ msgstr "Limpar histórico"
 msgid "Cancel"
 msgstr "Cancelar"
 
-#: dist/clipboard/clipboardCardBuilders.js:63
+#: dist/clipboard/clipboardCardBuilders.js:65
 #, javascript-format
 msgid "%d lines"
 msgstr "%d linhas"
 
 #: dist/clipboard/clipboardHistory.manifest.js:8
 #: dist/clipboard/clipboardIndicator.js:18
-#: dist/clipboard/clipboardManager.js:123
+#: dist/clipboard/clipboardManager.js:124
 msgid "Clipboard History"
 msgstr "Histórico da área de transferência"
 
@@ -302,7 +302,7 @@ msgstr "Tente outra busca."
 msgid "Copy text, links, code, or images to see them here."
 msgstr "Copie textos, links, códigos ou imagens para vê-los aqui."
 
-#: dist/clipboard/clipboardManager.js:124
+#: dist/clipboard/clipboardManager.js:125
 msgid "Could not save clipboard history. Cleared items may remain on disk."
 msgstr ""
 "Não foi possível salvar o histórico da área de transferência. Itens limpos "
@@ -451,7 +451,7 @@ msgstr ""
 msgid "Close"
 msgstr "Fechar"
 
-#: dist/dock/dock.manifest.js:8
+#: dist/dock/dock.manifest.js:8 dist/moduleCatalog.js:31
 #: dist/theme/shellBackgroundEffects.manifest.js:50
 msgid "Dock"
 msgstr "Dock"
@@ -560,7 +560,7 @@ msgstr ""
 "aplicativos em execução"
 
 #: dist/dock/dock.manifest.js:79
-msgid "Icon Hover &amp; Press Effects"
+msgid "Icon Hover and Press Effects"
 msgstr "Efeitos ao passar o mouse e pressionar o ícone"
 
 #: dist/dock/dock.manifest.js:80
@@ -617,21 +617,33 @@ msgstr "Lixeira"
 msgid "Empty Trash"
 msgstr "Esvaziar lixeira"
 
-#: dist/moduleCatalog.js:31
-msgid "Dock &amp; Panel"
-msgstr "Dock e painel"
+#: dist/moduleCatalog.js:32 dist/theme/shellBackgroundEffects.manifest.js:44
+msgid "Top Bar"
+msgstr "Barra superior"
 
-#: dist/moduleCatalog.js:32
+#: dist/moduleCatalog.js:35
+msgid "Quick Settings"
+msgstr "Configurações rápidas"
+
+#: dist/moduleCatalog.js:40
 msgid "Appearance"
 msgstr "Aparência"
 
-#: dist/moduleCatalog.js:33
+#: dist/moduleCatalog.js:45
 msgid "Behavior"
 msgstr "Comportamento"
 
-#: dist/moduleCatalog.js:34
-msgid "Privacy &amp; Clipboard"
-msgstr "Privacidade e área de transferência"
+#: dist/moduleCatalog.js:48
+msgid "Screenshots"
+msgstr "Capturas de tela"
+
+#: dist/moduleCatalog.js:49
+msgid "Clipboard"
+msgstr "Área de transferência"
+
+#: dist/moduleCatalog.js:50 dist/privacy/privacy.manifest.js:8
+msgid "Privacy"
+msgstr "Privacidade"
 
 #: dist/panel/auroraMenu.js:83
 msgid "About This PC"
@@ -1075,6 +1087,27 @@ msgstr "Indicador XWayland"
 msgid "Shows an X11 badge on XWayland apps in the Alt+Tab switcher"
 msgstr "Mostra um emblema X11 em aplicativos XWayland no alternador Alt+Tab"
 
+#: dist/preferences/aboutPage.js:21
+#, javascript-format
+msgid "Version %s"
+msgstr "Versão %s"
+
+#: dist/preferences/aboutPage.js:26
+msgid "Website"
+msgstr "Site"
+
+#: dist/preferences/aboutPage.js:27
+msgid "Source Code"
+msgstr "Código-fonte"
+
+#: dist/preferences/aboutPage.js:28
+msgid "Report an Issue"
+msgstr "Relatar um problema"
+
+#: dist/preferences/aboutPage.js:31
+msgid "About"
+msgstr "Sobre"
+
 #: dist/preferences/brightnessCalibration.js:41
 msgid "Configure…"
 msgstr "Configurar…"
@@ -1273,18 +1306,6 @@ msgstr "Nenhum comando ainda"
 msgid "Use Add Command to create a shortcut in Aurora Menu"
 msgstr "Use Adicionar comando para criar um atalho no Menu Aurora"
 
-#: dist/preferences/generalPreferences.js:17
-msgid "General"
-msgstr "Geral"
-
-#: dist/preferences/generalPreferences.js:34
-msgid "Aurora Shell logo"
-msgstr "Logo do Aurora Shell"
-
-#: dist/preferences/generalPreferences.js:41
-msgid "Access website"
-msgstr "Acessar website"
-
 #: dist/preferences/optionRows.js:68
 msgid "Reset to Default"
 msgstr "Restaurar padrão"
@@ -1313,9 +1334,21 @@ msgstr "Pressione um atalho…"
 msgid "Disabled"
 msgstr "Desativado"
 
-#: dist/privacy/privacy.manifest.js:8
-msgid "Privacy"
-msgstr "Privacidade"
+#: dist/preferences/settingsSearch.js:40
+msgid "Search Settings"
+msgstr "Pesquisar configurações"
+
+#: dist/preferences/settingsSearch.js:44
+msgid "No Results Found"
+msgstr "Nenhum resultado encontrado"
+
+#: dist/preferences/settingsSearch.js:45
+msgid "Try a different search"
+msgstr "Tente uma pesquisa diferente"
+
+#: dist/preferences/sidebar.js:31
+msgid "Search"
+msgstr "Pesquisar"
 
 #: dist/privacy/privacy.manifest.js:9
 msgid "Screen sharing privacy features"
@@ -1410,10 +1443,6 @@ msgstr "Opacidade do vidro"
 #: dist/theme/shellBackgroundEffects.manifest.js:36
 msgid "More opaque glass is easier to read on"
 msgstr "Quanto mais opaco o vidro, mais fácil é ler sobre ele"
-
-#: dist/theme/shellBackgroundEffects.manifest.js:44
-msgid "Top Bar"
-msgstr "Barra superior"
 
 #: dist/theme/shellBackgroundEffects.manifest.js:45
 msgid "Use the glass in the top bar"

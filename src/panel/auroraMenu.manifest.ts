@@ -4,7 +4,7 @@ import type { ModuleManifest } from '~/module.ts';
 export const manifest: ModuleManifest = {
   key: 'aurora-menu',
   settingsKey: 'module-aurora-menu',
-  section: 'dock-panel',
+  section: 'top-bar',
   title: _('Aurora Menu'),
   subtitle: _('Aurora panel menu with recent items and useful shortcuts'),
   internalSettings: [
