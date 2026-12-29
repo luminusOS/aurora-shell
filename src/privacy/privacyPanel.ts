@@ -36,7 +36,11 @@ export class PrivacyPanel extends Module {
       fade(255, 0);
     });
 
-    this.scope.connect(indicator, 'notify::visible', sync);
+    this.scope.connect(indicator, 'notify::visible', () => {
+      // A pointer that was already there did not ask for the panel.
+      hasPointer = false;
+      sync();
+    });
     this.scope.connect(Main.overview, 'hidden', sync);
     sync();
   }

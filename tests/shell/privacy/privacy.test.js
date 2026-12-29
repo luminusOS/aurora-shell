@@ -49,6 +49,19 @@ async function hidesThePanelInTheOverview() {
   await waitForFrame(isHidden, 'the panel to hide in the overview');
 }
 
+async function hidesThePanelUnderThePointer(input) {
+  await input.hover(quickSettings);
+  indicator.show();
+  await waitForFrame(isHidden, 'the panel to hide under the pointer');
+  indicator.hide();
+  await waitForFrame(isWhole, 'the panel to come back');
+
+  Main.overview.show();
+  await waitForFrame(() => !Main.overview.animationInProgress, 'the overview');
+  indicator.show();
+  await waitForFrame(isHidden, 'the panel to hide under the pointer in the overview');
+}
+
 async function hidesThePanelAfterTheOverview(input) {
   indicator.show();
   await input.hover(quickSettings);
@@ -110,6 +123,7 @@ export async function run() {
     [
       hidesThePanel,
       hidesThePanelInTheOverview,
+      hidesThePanelUnderThePointer,
       hidesThePanelAfterTheOverview,
       givesThePanelBack,
       mutesNotifications,
