@@ -36,12 +36,10 @@ export class ClipboardIndicator extends PanelMenu.Button {
       return Clutter.EVENT_STOP;
     });
     this.add_action(keys);
-
-    Main.panel.addToStatusArea('aurora-clipboard-history', this);
-    this._stayBesideQuickSettings();
   }
 
-  private _stayBesideQuickSettings(): void {
+  addToPanel(): void {
+    Main.panel.addToStatusArea('aurora-clipboard-history', this);
     const { container } = Main.panel.statusArea.quickSettings!;
     const box = container.get_parent()!;
     const move = () => box.set_child_below_sibling(this.container, container);

@@ -11,6 +11,7 @@ import {
 } from '../support/clipboard.js';
 import { createInput } from '../support/input.js';
 import {
+  changeSettings,
   ensureOverviewHidden,
   expect,
   EXTENSION_UUID,
@@ -101,6 +102,22 @@ async function indicatorFollowsItsSettings() {
   expect(getIndicator(), 'The indicator did not come back with the module');
 }
 
+async function failedStartLeavesNoIndicator() {
+  const { statusArea } = Main.panel;
+  const { quickSettings } = statusArea;
+  await setClipboardEnabled(false);
+  statusArea.quickSettings = null;
+  try {
+    changeSettings({ 'module-clipboard-history': true });
+  } finally {
+    statusArea.quickSettings = quickSettings;
+  }
+  expect(!getIndicator(), 'The indicator stays although the module did not start');
+  changeSettings({ 'module-clipboard-history': false });
+  await setClipboardEnabled(true);
+  expect(getIndicator(), 'The module does not start after a failure');
+}
+
 export async function run() {
   await waitForExtension(EXTENSION_UUID);
   await ensureOverviewHidden();
@@ -115,5 +132,6 @@ export async function run() {
     indicatorStaysBesideQuickSettings,
     indicatorOpensAndClosesThePanel,
     indicatorFollowsItsSettings,
+    failedStartLeavesNoIndicator,
   ]);
 }

@@ -128,9 +128,11 @@ export class ClipboardManager implements ClipboardActions {
 
   private _syncIndicator(): void {
     if (this._indicator) destroyPanelButton(this._indicator);
-    this._indicator = this._settings.getBoolean(INDICATOR_KEY)
-      ? new ClipboardIndicator((indicator) => this.togglePanel(indicator))
-      : null;
+    this._indicator = null;
+    if (!this._settings.getBoolean(INDICATOR_KEY)) return;
+
+    this._indicator = new ClipboardIndicator((indicator) => this.togglePanel(indicator));
+    this._indicator.addToPanel();
   }
 
   private _warnAboutStorage(): void {
