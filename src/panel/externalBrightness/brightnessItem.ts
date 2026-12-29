@@ -19,8 +19,9 @@ const ICON_NAME = 'display-brightness-symbolic';
 type BrightnessScale = GObject.Object & {
   readonly name: string;
   readonly monitor: Meta.LogicalMonitor | null;
-  /** Only external displays can be paused. */
+  /** Only external displays can be paused, or have to be confirmed. */
   readonly isPaused?: boolean;
+  readonly isConfirmed?: boolean;
   value: number;
 };
 
@@ -213,11 +214,15 @@ export class CombinedBrightnessItem extends QuickSlider {
       if (!levels.has(scale)) levels.set(scale, scale.value);
     }
     const from = combinedBrightness(scales.map((scale) => levels.get(scale)!));
+    // External displays refuse changes until they are confirmed. If only some of them took this one,
+    // the difference between them would change.
+    const isDetecting = scales.some(({ isConfirmed }) => isConfirmed === false);
     for (const scale of scales) {
       const level = shiftBrightness(levels.get(scale)!, from, to);
       levels.set(scale, level);
-      scale.value = level;
+      if (!isDetecting || scale.isConfirmed === undefined) scale.value = level;
     }
+    this._syncLevel();
     showOsd(scales);
   }
 }
