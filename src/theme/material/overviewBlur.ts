@@ -8,6 +8,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { LifecycleScope } from '~/core/lifecycleScope.ts';
 import type { MaterialLook } from '~/theme/material/materialSpec.internal.ts';
 
+/** Makes the fainter texts of the overview stronger. */
+const BLURRED_CLASS = 'aurora-blurred';
+
 /**
  * Shows the wallpaper through the overview, blurred like the one of the lock screen.
  *
@@ -18,12 +21,13 @@ export class OverviewBlur {
 
   setLook(look: MaterialLook | null): void {
     this._scope?.dispose();
-    this._scope = look && showWallpapers(look);
+    this._scope = look && new LifecycleScope();
+    if (look && this._scope) showWallpapers(this._scope, look);
   }
 }
 
-function showWallpapers({ radius, tintOpacity }: MaterialLook): LifecycleScope {
-  const scope = new LifecycleScope();
+function showWallpapers(scope: LifecycleScope, { radius, tintOpacity }: MaterialLook): void {
+  const { overviewGroup } = Main.layoutManager;
   const theme = St.ThemeContext.get_for_stage(global.stage);
   // The overview paints its own color below them, which shows through as the tint.
   const wallpapers = new Clutter.Actor({
@@ -46,13 +50,14 @@ function showWallpapers({ radius, tintOpacity }: MaterialLook): LifecycleScope {
     });
   };
 
-  update();
-  scope.connect(Main.layoutManager, 'monitors-changed', update);
-  scope.connect(theme, 'notify::scale-factor', update);
   scope.onDispose(() => {
     clear();
     wallpapers.destroy();
+    overviewGroup.remove_style_class_name(BLURRED_CLASS);
   });
-  Main.layoutManager.overviewGroup.insert_child_at_index(wallpapers, 0);
-  return scope;
+  update();
+  scope.connect(Main.layoutManager, 'monitors-changed', update);
+  scope.connect(theme, 'notify::scale-factor', update);
+  overviewGroup.insert_child_at_index(wallpapers, 0);
+  overviewGroup.add_style_class_name(BLURRED_CLASS);
 }

@@ -16,6 +16,7 @@ import {
 import { encodeCaptureTarget, getCaptureTarget } from '~/capture/screenshotCapture.ts';
 import { listOcrLanguages, recognizeText } from '~/capture/tesseract.ts';
 import { callAsync } from '~/core/callAsync.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
 import type { SettingsManager } from '~/core/settings.ts';
 import { getStageRectangle, type Rectangle } from '~/shared/geometry.ts';
@@ -36,6 +37,7 @@ export class CaptureOcrSession {
   private _text = '';
 
   constructor(
+    scope: LifecycleScope,
     private readonly _ui: ScreenshotUI,
     private readonly _canvas: AnnotationCanvas,
     private readonly _toolbar: CaptureToolbar,
@@ -47,6 +49,7 @@ export class CaptureOcrSession {
       accessible_name: _('Extract text'),
       can_focus: true,
     });
+    scope.onDispose(() => this._button.destroy());
     this._button.connect('clicked', () => void this.run());
     _ui._showPointerButtonContainer.insert_child_below(this._button, _ui._showPointerButton);
     _ui.add_child(new Tooltip(this._button, _('Extract text')));
@@ -56,6 +59,7 @@ export class CaptureOcrSession {
       reactive: true,
       visible: false,
     });
+    scope.onDispose(() => this._panel.destroy());
     _ui.add_child(this._panel);
     this._addAction('edit-copy-symbolic', _('Copy text'), 'copy', () => this.copy());
     this._addAction(
@@ -65,6 +69,10 @@ export class CaptureOcrSession {
       () => void this.search(),
     );
 
+    scope.onDispose(() => {
+      this._probe.cancel();
+      this.clear();
+    });
     this._syncButton();
     void this._findLanguages();
   }
@@ -85,10 +93,6 @@ export class CaptureOcrSession {
 
   get searchUri(): string {
     return buildWebSearchUri(this._text, this._settings.getString(WEB_SEARCH_ENGINE_KEY));
-  }
-
-  get panel(): St.BoxLayout {
-    return this._panel;
   }
 
   setVisible(visible: boolean): void {
@@ -183,16 +187,10 @@ export class CaptureOcrSession {
     this._panel.hide();
   }
 
-  destroy(): void {
-    this._probe.cancel();
-    this.clear();
-    this._panel.destroy();
-    this._button.destroy();
-  }
-
   private async _findLanguages(): Promise<void> {
     try {
-      this.languages = await listOcrLanguages(this._probe);
+      const languages = await listOcrLanguages(this._probe);
+      if (!this._probe.is_cancelled()) this.languages = languages;
     } catch (error) {
       if (!this._probe.is_cancelled())
         logger.warn(`[CaptureTools] Tesseract probe failed: ${String(error)}`);

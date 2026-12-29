@@ -4,7 +4,7 @@ import type { ModuleManifest } from '~/module.ts';
 export const manifest: ModuleManifest = {
   key: 'vela-vpn-quick-settings',
   settingsKey: 'module-vela-vpn-quick-settings',
-  section: 'behavior',
+  section: 'quick-settings',
   title: _('Vela VPN Quick Settings'),
   subtitle: _('Routes VPN Quick Settings activation through Vela'),
   options: [

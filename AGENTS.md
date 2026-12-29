@@ -69,7 +69,8 @@ Do not leave a task incomplete if either command reports errors or failures.
   - `moduleCatalog.ts` — ordered Shell-free manifest catalog shared by runtime and preferences
   - `moduleManager.ts` — settings/runtime reconciliation, failure isolation, and teardown
   - `registry.ts` — associates every catalog manifest with its runtime factory
-  - `prefs.ts` — generic preferences UI driven directly by `moduleCatalog.ts`
+  - `prefs.ts` — entry point of the preferences
+  - `preferences/` — generic preferences window driven directly by `moduleCatalog.ts`
   - `core/` — small shared context, cleanup, logging, and settings utilities
     - `context.ts` — `ExtensionContext` interface and implementation
     - `logger.ts` — Abstracted logging
@@ -139,18 +140,18 @@ export const manifest: ModuleManifest = {
 
 ### Prefs sections
 
-The prefs window groups modules by `section`. The ordered section list lives in `getSections()` in `src/moduleCatalog.ts`:
+The prefs window has a page for each `section`, listed in its sidebar. The ordered section list lives in `getSections()` in `src/moduleCatalog.ts`:
 
 ```typescript
 export function getSections(): ModuleSection[] {
   return [
-    { id: 'dock-panel', title: _('Dock & Panel') },
+    { id: 'dock', title: _('Dock'), iconName: 'aurora-dock-symbolic' },
     // …
   ];
 }
 ```
 
-To add a new section, append a `{ id, title }` entry here (the array order is the on-screen group order), then reference its `id` from a module's `section`. `registry.test.ts` rejects a module whose `section` matches no known id, because the preferences would not show it.
+To add a new section, append a `{ id, title, iconName }` entry here (the array order is the order of the pages), then reference its `id` from a module's `section`. The icon comes from Adwaita or from `data/icons`. `registry.test.ts` rejects a module whose `section` matches no known id, because the preferences would not show it.
 
 ### Clipboard shortcuts
 

@@ -102,7 +102,7 @@ export function exitAllClients() {
 function packMenu({ id = 0, children = [], ...properties }) {
   const variants = Object.entries(properties).map(([name, value]) => [
     name.replaceAll('_', '-'),
-    new GLib.Variant(typeof value === 'string' ? 's' : 'b', value),
+    new GLib.Variant({ string: 's', boolean: 'b', number: 'i' }[typeof value], value),
   ]);
   return [
     id,
@@ -150,6 +150,17 @@ export class TrayClient extends Client {
         },
       );
     });
+  }
+
+  /** Registers whenever a tray appears, as applications that keep running do. */
+  registerWithEveryTray() {
+    Gio.bus_watch_name_on_connection(
+      this._connection,
+      'org.kde.StatusNotifierWatcher',
+      Gio.BusNameWatcherFlags.NONE,
+      () => this.register().catch(() => {}),
+      null,
+    );
   }
 
   /** Resolves to the calls that were not taken yet, when there are at least this many. */

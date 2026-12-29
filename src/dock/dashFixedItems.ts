@@ -4,7 +4,7 @@ import type { Dash } from 'resource:///org/gnome/shell/ui/dash.js';
 import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
 import type { DockOptions } from '~/dock/dockOptions.ts';
-import { isExternalStorage } from '~/dock/externalStorage.ts';
+import { compareStorage, isExternalStorage } from '~/dock/externalStorage.ts';
 import { ExternalStorageIcon } from '~/dock/externalStorageIcon.ts';
 import type { FixedIcon } from '~/dock/fixedIcon.ts';
 import { getNautilusExecutable, TrashIcon } from '~/dock/trashIcon.ts';
@@ -58,7 +58,8 @@ export class DashFixedItems {
 
   private _trackStorage(scope: LifecycleScope): void {
     const monitor = Gio.VolumeMonitor.get();
-    const sync = (): void => this._syncStorage(monitor.get_volumes().filter(isExternalStorage));
+    const sync = (): void =>
+      this._syncStorage(monitor.get_volumes().filter(isExternalStorage).sort(compareStorage));
     for (const signal of STORAGE_SIGNALS) scope.connect(monitor, signal, sync);
     sync();
   }

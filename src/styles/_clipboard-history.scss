@@ -1,9 +1,18 @@
 @use 'variables' as vars;
 
 $clipboard-destructive-bg: #c01c28;
+// The cards are opaque, because the colors of the code would be hard to read on glass
+$clipboard-card-bg: st-mix(#ffffff, vars.$aurora-menu-bg, 5%);
+$clipboard-hover-bg: st-mix(#ffffff, vars.$aurora-menu-bg, 8%);
+$clipboard-active-bg: st-mix(#ffffff, vars.$aurora-menu-bg, 15%);
+$clipboard-selected-bg: st-mix(#ffffff, vars.$aurora-menu-bg, 12%);
 
 @if vars.$variant == 'light' {
   $clipboard-destructive-bg: #e01b24;
+  $clipboard-card-bg: vars.$aurora-overview-folder-bg;
+  $clipboard-hover-bg: st-mix(#000000, vars.$aurora-menu-bg, 3%);
+  $clipboard-active-bg: st-mix(#000000, vars.$aurora-menu-bg, 8%);
+  $clipboard-selected-bg: st-mix(#000000, vars.$aurora-menu-bg, 6%);
 }
 
 .aurora-clipboard-panel {
@@ -58,19 +67,21 @@ $clipboard-destructive-bg: #c01c28;
   border-radius: 8px;
   padding: 8px 10px;
   text-align: left;
-  background-color: vars.$aurora-overview-folder-bg;
+  // In High Contrast, the text of the Shell is white even with the light styles
+  color: vars.$aurora-menu-fg;
+  background-color: $clipboard-card-bg;
   border: vars.$aurora-surface-border;
 
   &:hover {
-    background-color: st-mix(vars.$aurora-overview-hover-bg, vars.$aurora-overview-folder-bg, 55%);
+    background-color: $clipboard-hover-bg;
   }
 
   &:active {
-    background-color: vars.$aurora-overview-active-bg;
+    background-color: $clipboard-active-bg;
   }
 
   &:selected {
-    background-color: vars.$aurora-overview-selected-bg;
+    background-color: $clipboard-selected-bg;
     box-shadow: inset 0 0 0 2px vars.$aurora-accent-focus-ring;
   }
 }
@@ -99,6 +110,10 @@ $clipboard-destructive-bg: #c01c28;
 .aurora-clipboard-item-label {
   font-size: 0.93em;
   font-family: sans-serif;
+
+  &:rtl {
+    text-align: right;
+  }
 }
 
 // Link card

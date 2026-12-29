@@ -1,11 +1,9 @@
-import Clutter from 'gi://Clutter';
 import type Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
-import { MonitorConstraint } from 'resource:///org/gnome/shell/ui/layout.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
 import { createManagedTimeout } from '~/core/mainLoop.ts';
 import { createManagedLater } from '~/core/managedLater.ts';
@@ -29,26 +27,27 @@ export class MonitorDock {
   readonly hotArea: DockHotArea | null = null;
   readonly intellihide: DockIntellihide | null = null;
 
-  private readonly _scope = new LifecycleScope();
-  private readonly _revealGrace = createManagedTimeout(this._scope);
-  private readonly _placement = createManagedLater(this._scope);
+  private readonly _revealGrace;
+  private readonly _placement;
   private readonly _motion: DashMotion;
   private readonly _strut: St.Widget | null = null;
 
   constructor(
+    private readonly _scope: LifecycleScope,
     readonly monitorIndex: number,
     readonly options: DockOptions,
   ) {
     const { mode, position } = options;
-    this.dash = new AuroraDash(this._scope, monitorIndex, options);
-    this.container = new St.Bin({
-      name: `aurora-dock-container-${monitorIndex}`,
-      child: this.dash,
-    });
+    this._revealGrace = createManagedTimeout(_scope);
+    this._placement = createManagedLater(_scope);
+    this.container = new St.Bin({ name: `aurora-dock-container-${monitorIndex}` });
+    _scope.onDispose(() => this.container.destroy());
+    // The Shell destroys it at the end of the session.
+    this.container.connect('destroy', () => _scope.dispose());
+    this.dash = new AuroraDash(_scope, monitorIndex, options);
+    this.container.set_child(this.dash);
     Main.layoutManager.addChrome(this.container, { trackFullscreen: true });
-    // Besides destroy(), the Shell does this at the end of the session.
-    this.container.connect('destroy', () => this._scope.dispose());
-    this.visibility = new DockVisibility(this._scope, this.container, this.dash, position);
+    this.visibility = new DockVisibility(_scope, this.container, this.dash, position);
     this._motion = new DashMotion(this.dash, position);
     this._motion.setProfile(options.motionProfile);
 
@@ -57,7 +56,7 @@ export class MonitorDock {
     this.refresh();
     if (mode === 'intellihide') this.intellihide = this._createIntellihide();
 
-    const connect = this._scope.connect.bind(this._scope);
+    const connect = _scope.connect.bind(_scope);
     connect(this.dash, 'queue-relayout', () => {
       if (!this._placement.active) this._placement.schedule(() => this._updatePlace());
     });
@@ -74,9 +73,7 @@ export class MonitorDock {
   }
 
   destroy(): void {
-    this.hotArea?.destroy();
-    this._strut?.destroy();
-    this.container.destroy();
+    this._scope.dispose();
   }
 
   /** Shows the dock until the pointer has had time to reach it, and then while it is in use. */
@@ -87,9 +84,10 @@ export class MonitorDock {
   }
 
   /**
-   * Goes below a menu that an application opened, until there is none.
+   * Goes below a menu that an application opened over the dock, until there is none.
    *
-   * Those menus are windows, so the dock joins the windows in the meantime.
+   * Those menus are windows, so the dock joins the windows in the meantime, where its glass cannot
+   * blur them.
    */
   goBelow(menu: Meta.WindowActor | undefined): void {
     const sibling = menu || global.top_window_group;
@@ -168,6 +166,7 @@ export class MonitorDock {
     const place = calculateDashPlacement(this._getArea(), width, height, this.options.position);
     this.container.set_position(place.x, place.y);
     this.container.set_size(place.width, place.height);
+    this._updateStrut(place);
     this.intellihide?.setPlace(place);
     return place;
   }
@@ -175,13 +174,23 @@ export class MonitorDock {
   /**
    * Reserves the whole edge, as thick as the dock. Unlike the dock, it does not change with each
    * application, which would make the windows adapt every time.
+   *
+   * The Shell reads the strut before the layout, when constraints would not have placed it yet.
    */
+  private _updateStrut(dock: Rectangle): void {
+    if (!this._strut) return;
+
+    const monitor = Main.layoutManager.monitors[this.monitorIndex]!;
+    const isBottom = this.options.position === 'bottom';
+    const { x, width } = isBottom ? monitor : dock;
+    const { y, height } = isBottom ? dock : monitor;
+    this._strut.set_position(x, y);
+    this._strut.set_size(width, height);
+  }
+
   private _createStrut(): St.Widget {
-    const { X, Y, WIDTH, HEIGHT } = Clutter.BindCoordinate;
     const strut = new St.Widget({ name: `aurora-dock-strut-${this.monitorIndex}`, opacity: 0 });
-    strut.add_constraint(new MonitorConstraint({ index: this.monitorIndex }));
-    for (const coordinate of this.options.position === 'bottom' ? [Y, HEIGHT] : [X, WIDTH])
-      strut.add_constraint(new Clutter.BindConstraint({ source: this.container, coordinate }));
+    this._scope.onDispose(() => strut.destroy());
     // Drags look for their target among all actors, and it would hide the dock from them.
     Shell.util_set_hidden_from_pick(strut, true);
     Main.layoutManager.addChrome(strut, { affectsStruts: true });

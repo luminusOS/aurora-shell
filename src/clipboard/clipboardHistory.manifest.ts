@@ -4,7 +4,7 @@ import type { ModuleManifest } from '~/module.ts';
 export const manifest: ModuleManifest = {
   key: 'clipboard-history',
   settingsKey: 'module-clipboard-history',
-  section: 'privacy-clipboard',
+  section: 'clipboard',
   title: _('Clipboard History'),
   subtitle: _('Browse copied text and images'),
   options: [

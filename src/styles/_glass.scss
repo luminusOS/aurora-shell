@@ -1,0 +1,131 @@
+@use 'sass:color';
+@use 'variables' as vars;
+
+// The glass behind a surface takes its color from here
+#panel.aurora-glass {
+  // Any more transparent, and the Shell leaves out the line below the bar
+  background-color: rgba(vars.$aurora-panel-bg, 0.004);
+}
+
+#dash .dash-background.aurora-glass {
+  background-color: rgba(vars.$aurora-dash-bg, 0);
+}
+
+.popup-menu-content.aurora-glass,
+.notification-banner.aurora-glass,
+.osd-window.aurora-glass,
+.switcher-list.aurora-glass {
+  background-color: rgba(vars.$aurora-overview-bg, 0) !important;
+  // The Shell draws the shadow inside the box too, where it would stain the glass
+  box-shadow: none !important;
+}
+
+// Below, the Shell has colors for an opaque surface. Flat buttons would show as opaque shapes, the
+// selection could vanish, and fainter texts would be hard to read.
+.aurora-glass {
+  .flat,
+  .calendar-day,
+  .calendar-day-heading,
+  .calendar-month-label,
+  .pager-button {
+    background-color: transparent;
+
+    &:checked {
+      background-color: vars.$aurora-glass-highlight-bg;
+    }
+  }
+
+  .flat,
+  .calendar-day,
+  .calendar-month-label,
+  .pager-button,
+  .datemenu-today-button,
+  .background-apps-quick-toggle,
+  .popup-menu-item {
+    &:hover,
+    &:focus,
+    &:selected {
+      background-color: vars.$aurora-glass-highlight-bg;
+    }
+
+    &:active {
+      background-color: vars.$aurora-glass-active-bg;
+    }
+  }
+
+  // An open submenu stays opaque, and its title is a part of it
+  .popup-menu-item:checked {
+    background-color: vars.$aurora-submenu-bg;
+  }
+
+  .calendar-weekend,
+  .calendar-other-month,
+  .calendar-day-heading,
+  .datemenu-today-button:insensitive,
+  .message-list-placeholder,
+  .popup-separator-menu-item {
+    color: vars.$aurora-glass-dim-fg;
+  }
+
+  .calendar-week-number {
+    color: vars.$aurora-menu-fg;
+  }
+
+  .calendar-day.calendar-today {
+    color: -st-accent-fg-color;
+    background-color: -st-accent-color;
+
+    &:hover,
+    &:focus,
+    &:active {
+      background-color: st-mix(vars.$aurora-overview-fg, -st-accent-color, 10%);
+    }
+  }
+
+  .aurora-clipboard-search:focus {
+    background-color: vars.$aurora-overview-search-bg;
+  }
+}
+
+.notification-banner.aurora-glass {
+  .message-header,
+  .event-time {
+    color: vars.$aurora-menu-fg;
+  }
+
+  .notification-button,
+  .message-expand-button,
+  .message-close-button {
+    background-color: vars.$aurora-glass-button-bg;
+
+    &:hover,
+    &:focus {
+      background-color: vars.$aurora-glass-highlight-bg;
+    }
+
+    &:active {
+      background-color: vars.$aurora-glass-active-bg;
+    }
+  }
+}
+
+// The Shell fills the buttons of the bar with a shadow
+#panel.aurora-glass .clock-display {
+  &:hover {
+    .clock {
+      box-shadow: inset 0 0 0 100px vars.$aurora-glass-button-bg;
+    }
+  }
+
+  &:focus,
+  &:active,
+  &:checked {
+    .clock {
+      box-shadow: inset 0 0 0 100px vars.$aurora-glass-open-clock-bg;
+    }
+  }
+}
+
+#overviewGroup.aurora-blurred .list-search-result .list-search-result-description {
+  color: color.adjust(vars.$aurora-overview-fg, $alpha: -0.15);
+}

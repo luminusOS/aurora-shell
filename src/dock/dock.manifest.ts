@@ -4,7 +4,7 @@ import type { ModuleManifest } from '~/module.ts';
 export const manifest: ModuleManifest = {
   key: 'dock',
   settingsKey: 'module-dock',
-  section: 'dock-panel',
+  section: 'dock',
   title: _('Dock'),
   subtitle: _('Custom dock with auto-hide and intellihide features'),
   options: [
@@ -74,7 +74,7 @@ export const manifest: ModuleManifest = {
     },
     {
       key: 'dock-motion-enabled',
-      title: _('Icon Hover &amp; Press Effects'),
+      title: _('Icon Hover and Press Effects'),
       subtitle: _('Animate dock icons on hover and click'),
       type: 'switch',
     },

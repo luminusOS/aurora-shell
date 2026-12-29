@@ -16,19 +16,25 @@ const MIN_WRITE_GAP_MS = 140;
 class FakeService {
   brightness = 40;
   max = 100;
+  /** Some monitors stop at another brightness, so ddcutil tells that the write failed. */
+  limit = 100;
   isFailing = false;
   holdsAnswers = false;
   calls = [];
   _held = [];
 
-  getBrightness({ edid, displayNumber }) {
+  getBrightness({ edid, displayNumber }, cancellable) {
     const reading = { current: this.brightness, max: this.max };
-    return this._answer(`read ${edid || displayNumber}`, () => reading);
+    return this._answer(`read ${edid || displayNumber}`, () => {
+      if (cancellable.is_cancelled()) throw new Error('Operation was cancelled');
+      return reading;
+    });
   }
 
   setBrightness({ edid, displayNumber }, value) {
     return this._answer(`write ${value} to ${edid || displayNumber}`, () => {
-      this.brightness = value;
+      this.brightness = Math.min(value, this.limit);
+      if (this.brightness !== value) throw new Error('The display is at another brightness');
     });
   }
 
@@ -40,10 +46,12 @@ class FakeService {
   _answer(text, getResult) {
     this.calls.push({ text, time: Date.now() });
     const { isFailing } = this;
-    return new Promise((resolve, reject) => {
-      const answer = () => (isFailing ? reject(new Error('No answer')) : resolve(getResult()));
-      if (this.holdsAnswers) this._held.push(answer);
-      else answer();
+    const { promise, resolve } = Promise.withResolvers();
+    if (this.holdsAnswers) this._held.push(resolve);
+    else resolve();
+    return promise.then(() => {
+      if (isFailing) throw new Error('No answer');
+      return getResult();
     });
   }
 }
@@ -85,6 +93,16 @@ function expectValue(expected, situation) {
     Math.abs(display.value - expected) < 0.0001,
     `${situation}, the value is ${display.value} instead of ${expected}`,
   );
+}
+
+/** Moves the display further than it goes, and holds the answer of the reading that follows. */
+async function holdTheReadingAfterAFailedWrite() {
+  service.limit = 70;
+  display.value = 0.9;
+  await waitForTiming(100, 'delay: part of the pause between two writes');
+  service.holdsAnswers = true;
+  await waitForTiming(150, 'delay: the rest of that pause');
+  expectCalls(['write 90 to EDID', 'read EDID'], 'After a failed write');
 }
 
 async function describesTheDisplay() {
@@ -142,7 +160,7 @@ async function refusesChangesUntilConfirmed() {
   expectCalls(['read 3', 'write 90 to 3'], 'After a new detection');
 }
 
-async function goesBackAfterAFailedWrite() {
+async function readsAgainAfterAFailedWrite() {
   service.isFailing = true;
   display.value = 0.9;
   service.isFailing = false;
@@ -151,13 +169,21 @@ async function goesBackAfterAFailedWrite() {
   expectValue(0.8, 'When only the first of two writes fails');
   expectCalls(['write 90 to EDID', 'write 80 to EDID'], 'When only the first of two writes fails');
 
+  await holdTheReadingAfterAFailedWrite();
+  expectValue(0.9, 'Before the display tells its brightness');
+  service.release();
+  await pause();
+  expectValue(0.7, 'With a display that stops at another brightness');
+}
+
+async function goesBackWithoutAnAnswer() {
   service.isFailing = true;
   display.value = 0.2;
   await pause();
-  expectValue(0.8, 'When the only write fails');
+  expectValue(0.4, 'When nothing answers');
   service.holdsAnswers = true;
   display.value = 0.2;
-  expectCalls(['write 20 to EDID', 'write 20 to EDID'], 'With the same change again');
+  expectCalls(['write 20 to EDID', 'read EDID', 'write 20 to EDID'], 'With the same change again');
 
   display.followChange(1, 'EDID', 55);
   service.release();
@@ -175,15 +201,19 @@ async function keepsNewerChangesThanAReading() {
   await reading;
   expectValue(0.6, 'With a change made during a reading');
 
-  service.holdsAnswers = true;
-  display.value = 0.7;
-  display.value = 0.8;
-  reading = display.read(new Gio.Cancellable());
-  service.release();
-  await reading;
-  expectValue(0.8, 'With a change that waits for a write');
-  await pause();
-  expect(service.brightness === 80, `The display ends at ${service.brightness}`);
+  for (const isFailing of [false, true]) {
+    service.holdsAnswers = true;
+    display.value = 0.7;
+    display.value = 0.8;
+    service.isFailing = isFailing;
+    reading = display.read(new Gio.Cancellable());
+    service.isFailing = false;
+    service.release();
+    await reading;
+    expectValue(0.8, 'With a change that waits for a write');
+    await waitForTiming(400, 'delay: two writes with their pauses');
+    expect(service.brightness === 80, `The display ends at ${service.brightness}`);
+  }
 }
 
 async function staysAsItWasWhenAReadingFails() {
@@ -262,6 +292,15 @@ async function stopsWithTheDisplay() {
   expectCalls(['write 50 to EDID'], 'After it was removed');
 }
 
+async function dropsAReadingWithTheDisplay() {
+  await holdTheReadingAfterAFailedWrite();
+  display.destroy();
+  notifications = 0;
+  service.release();
+  await pause();
+  expect(notifications === 0, 'A reading goes on after the display was removed');
+}
+
 export async function run() {
   await waitForExtension(EXTENSION_UUID);
   ({ ExternalDisplay } = await importAurora('panel/externalBrightness/externalDisplay.js'));
@@ -272,13 +311,15 @@ export async function run() {
       writesOneValueAtATime,
       keepsFractionsOfAStep,
       refusesChangesUntilConfirmed,
-      goesBackAfterAFailedWrite,
+      readsAgainAfterAFailedWrite,
+      goesBackWithoutAnAnswer,
       keepsNewerChangesThanAReading,
       staysAsItWasWhenAReadingFails,
       followsOtherClients,
       staysInTheCalibratedRange,
       pausesWithoutAKnownRange,
       stopsWithTheDisplay,
+      dropsAReadingWithTheDisplay,
     ],
     async (scenario) => {
       service = new FakeService();

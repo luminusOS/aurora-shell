@@ -1,4 +1,5 @@
 import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
@@ -9,6 +10,8 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { openPanel, waitForClipboardHistory } from '../support/clipboard.js';
 import {
   countCaptures,
+  createDesktop,
+  expectFreshGlass,
   findAllGlass,
   findGlass,
   followUntil,
@@ -18,11 +21,14 @@ import {
   runGlassScenarios,
   showBanner,
   showOsd,
+  waitForRest,
 } from '../support/material.js';
 import {
   changeSettings,
   ensureOverviewHidden,
   expect,
+  getAuroraSettings,
+  importAurora,
   waitForFrame,
   waitForLayout,
 } from '../support/testUtils.js';
@@ -65,16 +71,73 @@ async function followsAnimatedMenus() {
   }
 }
 
-async function comesAndGoesWithItsMenu() {
-  const count = findAllGlass().length;
-  const menu = new PopupMenu.PopupMenu(Main.panel, 0.5, St.Side.TOP);
+/** Creates a menu that opens below the middle of something in the top bar. */
+function createMenu(source = Main.panel) {
+  const menu = new PopupMenu.PopupMenu(source, 0.5, St.Side.TOP);
   menu.addAction('Test', () => {});
   menu.actor.hide();
   Main.uiGroup.add_child(menu.actor);
+  return menu;
+}
+
+async function comesAndGoesWithItsMenu() {
+  const count = findAllGlass().length;
+  const menu = createMenu();
   menu.open({ animate: false });
   await followUntil((glass) => glass._capture, 'the new menu', menu._boxPointer, menu.box);
   menu.destroy();
   expect(findAllGlass().length === count, 'The glass outlived its menu');
+}
+
+/** Something else still fades away when a menu opens over it. */
+async function forgetsTheMenuBehindIt() {
+  const [menu, other] = [createMenu(quickSettings), createMenu(quickSettings)];
+  const content = new St.Widget({ style: 'background-color: white; height: 200px;' });
+  // The Shell wraps the Quick Settings in another actor.
+  for (const previous of [other, quickSettings.menu]) {
+    previous.box.insert_child_at_index(content, 0);
+    previous.open({ animate: false });
+    await waitForLayout();
+    previous.close({ animate: true });
+    menu.open({ animate: true });
+    await followUntil(
+      (glass) => !previous._boxPointer.visible && glass._capture,
+      'the previous menu to close',
+      menu.actor,
+      menu.box,
+    );
+    await waitForLayout();
+    await expectFreshGlass([{ target: menu.actor, shape: menu.box }], 'after another menu');
+    menu.close({ animate: false });
+    previous.box.remove_child(content);
+  }
+  for (const each of [menu, other]) each.destroy();
+}
+
+/** The Shell shows it below the menu, whichever of them comes first. */
+async function followsTheBannerBehindIt() {
+  changeSettings({ 'shell-background-effects-notification': false });
+  const desktop = createDesktop('white');
+  const menu = createMenu();
+  const surface = { target: menu.actor, shape: menu.box };
+  try {
+    for (const comesFirst of [true, false]) {
+      if (!comesFirst) menu.open({ animate: false });
+      const { source } = await showBanner();
+      await waitForFrame(() => Main.messageTray._bannerBin.y === 0, 'the banner to appear');
+      menu.open({ animate: false });
+      await waitForLayout();
+      await expectFreshGlass([surface], 'over a banner');
+      source.destroy();
+      await waitForFrame(() => !Main.messageTray.visible, 'the banner to go away');
+      await waitForLayout();
+      await expectFreshGlass([surface], 'after a banner');
+      menu.close({ animate: false });
+    }
+  } finally {
+    menu.destroy();
+    desktop.destroy();
+  }
 }
 
 async function coversTheClipboardPanel() {
@@ -132,12 +195,19 @@ async function followsAltTab() {
   expect(theme.get_box_shadow() === null, 'The shadow of Alt+Tab stains its glass');
 
   popup._select(0, 0);
-  const { _thumbnails: windows } = popup;
+  const { _thumbnails: previous } = popup;
   await followUntil(
-    (glass) => windows.opacity === 255 && glass._capture,
+    (glass) => previous.opacity === 255 && glass._capture,
     'the windows of the application',
-    windows,
+    previous,
   );
+
+  popup._destroyThumbnails();
+  popup._createThumbnails();
+  const { _thumbnails: windows } = popup;
+  await followUntil(() => windows.opacity === 255, 'its windows again', windows);
+  await waitForLayout();
+  await expectFreshGlass([{ target: windows, shape: windows }], 'after other windows');
 
   popup.fadeAndDestroy();
   await waitForFrame(() => findAllGlass().length === count, 'Alt+Tab and its glass to go away');
@@ -189,12 +259,39 @@ async function showsTheWorkspaceThatIsBehindIt() {
   expect(during > 5, `The blur followed the animation with only ${during} copies`);
   expect(captures.count > during, 'The blur still shows the animation');
 
-  captures.count = 0;
-  for (let frame = 0; frame < 5; frame++) await waitForLayout();
-  expect(captures.count === 0, `The glass made ${captures.count} copies after the animation`);
+  await waitForRest('after the animation');
 
   Main.wm.actionMoveWorkspace(manager.get_workspace_by_index(0));
   await waitForFrame(() => !isSwitching(), 'the first workspace');
+}
+
+/** Such a gesture shows clones of the windows, which only their painting announces. */
+async function followsTheWindowsOfAHeldSwipe() {
+  const { _workspaceAnimation: animation } = Main.wm;
+  const { primaryIndex } = Main.layoutManager;
+  const window = await openWindow({ width: 900, height: 640 });
+  window.move_frame(false, 200, Main.panel.height);
+  const { width, height } = window.get_compositor_private();
+  const content = new Clutter.Actor({ width, height });
+  window.get_compositor_private().add_child(content);
+  window.change_workspace_by_index(1, false);
+
+  const tracker = { confirmSwipe() {} };
+  animation._switchWorkspaceBegin(tracker, primaryIndex);
+  animation._switchWorkspaceUpdate(tracker, 1);
+  const surfaces = [{ target: panelBox, shape: Main.panel }, getDockShape()];
+  for (const level of [255, 0]) {
+    content.background_color = new Cogl.Color({
+      red: level,
+      green: level,
+      blue: level,
+      alpha: 255,
+    });
+    await expectFreshGlass(surfaces, `over a window with the level ${level}`);
+  }
+  animation._switchWorkspaceEnd(tracker, 0, 0);
+  await waitForFrame(() => !animation._switchData, 'the end of the gesture');
+  await closeWindows();
 }
 
 /** The areas whose surfaces have glass, among those that are always there. */
@@ -235,10 +332,18 @@ async function followsItsSettings() {
   expectGlass(AREAS, 'with every setting on');
 }
 
+/** Turning the module on should not change more than that. */
+async function startsWithTheTopBarAndTheDock() {
+  const settings = getAuroraSettings();
+  for (const area of AREAS) settings.reset(`shell-background-effects-${area}`);
+  expectGlass(['panel', 'dock'], 'by default');
+}
+
 async function blursTheWindowsThatAsk() {
   const getRadius = () => global.compositor.get_background_blur_params()[0];
   const original = getRadius();
   const { radius } = findGlass(panelBox)._look;
+  expect(original > 0, 'The windows have no blur');
   expect(Math.abs(original - radius) > 1, 'The glass has the radius of Mutter');
   changeSettings({ 'shell-background-effects-window': true });
   expect(Math.abs(getRadius() - radius) < 0.01, `The windows use ${getRadius()}`);
@@ -263,16 +368,32 @@ async function isOpaqueInHighContrast() {
   expectGlass(AREAS, 'after the high contrast');
 }
 
+/** The Shell shows a clone of everything instead, which nothing can copy. */
+async function isOpaqueInTheZoom() {
+  const applications = new Gio.Settings({ schema_id: 'org.gnome.desktop.a11y.applications' });
+  applications.set_boolean('screen-magnifier-enabled', true);
+  try {
+    await waitForFrame(() => Main.uiGroup.opacity === 0, 'the zoom');
+    expectGlass([], 'in the zoom');
+  } finally {
+    applications.reset('screen-magnifier-enabled');
+  }
+  await waitForFrame(() => Main.uiGroup.opacity === 255, 'the end of the zoom');
+  expectGlass(AREAS, 'after the zoom');
+}
+
 async function savesPowerWithoutTheBlur() {
   const power = Gio.PowerProfileMonitor.dup_default();
   const glass = findGlass(panelBox);
+  const menuGlass = findGlass(dateMenu.menu._boxPointer);
   Object.defineProperty(power, 'power_saver_enabled', { value: true, configurable: true });
   try {
     changeSettings({ 'shell-background-effects-style': 'glassy' });
     power.notify('power-saver-enabled');
     await waitForLayout();
     expect(!glass._capture && !glass._request, 'The glass still copies the screen');
-    expect(glass._look.tintOpacity >= 0.76, `The tint is too thin: ${glass._look.tintOpacity}`);
+    const tints = [glass, menuGlass].map(({ _look: look }) => look.tintOpacity);
+    expect(`${tints}` === '0.76,0.95', `The bar and the menus have these tints: ${tints}`);
   } finally {
     delete power.power_saver_enabled;
     changeSettings({ 'shell-background-effects-style': 'frosty' });
@@ -282,7 +403,7 @@ async function savesPowerWithoutTheBlur() {
 }
 
 /** What would grow each time that the module forgets something other than its glass. */
-function countReferences(popup) {
+function countReferences(popup, { _all: requests }) {
   const { overviewGroup, _bgManagers: wallpapers } = Main.layoutManager;
   const { controls } = Main.overview._overview;
   const handlers = [
@@ -299,10 +420,14 @@ function countReferences(popup) {
     `${wallpapers[0]._backgroundSource._useCount} users of the wallpaper`,
     `${overviewGroup.get_n_children()} children of the overview`,
     `${handlers} handlers`,
+    `${requests.size} requests`,
   ].join(', ');
 }
 
 async function leavesNothingBehind() {
+  const { MaterialCaptureRequest } = await importAurora(
+    'theme/material/materialCaptureRequest.internal.js',
+  );
   await openWindow();
   const popup = openAltTab();
   let count = 0;
@@ -314,7 +439,7 @@ async function leavesNothingBehind() {
     expect(left.length === 1 && !left[0].visible, `${left.length} pieces of glass are left`);
     expectGlass([], 'without the module');
     const previous = references;
-    references = countReferences(popup);
+    references = countReferences(popup, MaterialCaptureRequest);
     expect(!previous || references === previous, `There are ${references}, not ${previous}`);
     changeSettings({ [MODULE_KEY]: true });
     const { length } = findAllGlass();
@@ -330,15 +455,20 @@ export function run() {
     coversTheTopBar,
     followsAnimatedMenus,
     comesAndGoesWithItsMenu,
+    forgetsTheMenuBehindIt,
+    followsTheBannerBehindIt,
     coversTheClipboardPanel,
     followsBanners,
     followsOnScreenDisplays,
     followsAltTab,
     leavesTheInputToTheShell,
     showsTheWorkspaceThatIsBehindIt,
+    followsTheWindowsOfAHeldSwipe,
     followsItsSettings,
+    startsWithTheTopBarAndTheDock,
     blursTheWindowsThatAsk,
     isOpaqueInHighContrast,
+    isOpaqueInTheZoom,
     savesPowerWithoutTheBlur,
     leavesNothingBehind,
   ]);

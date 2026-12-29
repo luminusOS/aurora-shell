@@ -4,10 +4,6 @@
   background-color: vars.$aurora-dash-bg;
 }
 
-#dash .dash-background.aurora-glass {
-  background-color: rgba(vars.$aurora-dash-bg, 0);
-}
-
 #dash .dash-item-container .show-apps,
 #dash .dash-item-container .overview-tile,
 #dash .dash-item-container .grid-search-result {
@@ -202,7 +198,7 @@
 }
 
 .aurora-window-preview-card {
-  padding: 8px;
+  padding: 4px;
   spacing: 6px;
   color: vars.$aurora-overview-fg;
   background-color: vars.$aurora-overview-folder-bg;
@@ -218,14 +214,15 @@
 }
 
 .aurora-window-preview-activate {
-  padding: 0;
+  padding: 2px;
   background-color: transparent;
-  border: none;
+  // St draws no inner shadow without a background, so the focus needs a border.
+  border: 2px solid transparent;
+  border-radius: 8px;
   box-shadow: none;
 
   &:focus {
-    box-shadow: inset 0 0 0 2px vars.$aurora-accent-focus-ring;
-    border-radius: 8px;
+    border-color: vars.$aurora-accent-focus-ring;
   }
 }
 
@@ -241,6 +238,10 @@
 
   &:active {
     background-color: st-lighten(vars.$aurora-workspace-thumbnail-bg, 10%);
+  }
+
+  &:focus {
+    box-shadow: inset 0 0 0 2px vars.$aurora-accent-focus-ring;
   }
 }
 

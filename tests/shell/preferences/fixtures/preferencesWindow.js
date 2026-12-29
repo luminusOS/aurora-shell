@@ -19,7 +19,10 @@ const [, contents] = dir.get_child('metadata.json').load_contents(null);
 const metadata = JSON.parse(new globalThis.TextDecoder().decode(contents));
 const preferences = new Preferences({ ...metadata, dir, path });
 const settings = preferences.getSettings();
-const window = new Adw.PreferencesWindow();
+// The Shell opens its window with these.
+const createWindow = () =>
+  new Adw.PreferencesWindow({ title: metadata.name, search_enabled: false });
+const window = createWindow();
 const failures = [];
 
 function check(condition, message) {
@@ -36,15 +39,196 @@ function walk(widget) {
 const find = (root, type, property, value) =>
   walk(root).find((widget) => widget instanceof type && widget[property] === value);
 const findRow = (title) => find(window, Adw.PreferencesRow, 'title', title);
+const findAll = (type) => walk(window).filter((widget) => widget instanceof type);
+const getItems = (model) =>
+  Array.from({ length: model.get_n_items() }, (_, i) => model.get_item(i));
+
+function press(widget, accelerator) {
+  getItems(widget.observe_controllers())
+    .filter((controller) => controller instanceof Gtk.ShortcutController)
+    .flatMap(getItems)
+    .filter(({ trigger }) => trigger.to_string() === accelerator)
+    .some(({ action }) => action.activate(Gtk.ShortcutActionFlags.EXCLUSIVE, widget, null));
+}
+
+/** Waits until the window shows what the last changes made of it. */
+async function settle(frames = 5) {
+  const { promise, resolve } = Promise.withResolvers();
+  window.add_tick_callback(() => {
+    if (--frames > 0) return GLib.SOURCE_CONTINUE;
+
+    resolve();
+    return GLib.SOURCE_REMOVE;
+  });
+  await promise;
+}
+
+/** The Shell shows the error among the pages of its window. */
+function checkFailure() {
+  const { parse } = Adw.BreakpointCondition;
+  Adw.BreakpointCondition.parse = () => {
+    throw new Error('Planted');
+  };
+  const broken = createWindow();
+  try {
+    preferences.fillPreferencesWindow(broken);
+    check(false, 'The sidebar does not fail');
+  } catch {
+    check(broken.visible_page.get_root() === broken, 'The window is empty after an error');
+  }
+  broken.destroy();
+  Adw.BreakpointCondition.parse = parse;
+}
+
+function checkPages() {
+  const icons = Gtk.IconTheme.get_for_display(window.get_display());
+  const pages = getItems(window.visible_page.get_ancestor(Adw.ViewStack).pages);
+  const names = pages.map(({ name }) => name).join();
+  check(names === [...getSections().map(({ id }) => id), 'about'].join(), `The pages are ${names}`);
+  for (const { title, icon_name: iconName } of pages)
+    check(icons.has_icon(iconName), `The page ${title} has no icon`);
+
+  check(findRow('Clipboard History').expanded, 'A module that is alone in its page starts closed');
+  check(!findRow('Tray Icons').expanded, 'A module among others starts open');
+  for (const row of findAll(Adw.ExpanderRow)) {
+    const hasName = Gtk.test_accessible_has_property(row, Gtk.AccessibleProperty.LABEL);
+    check(hasName, `The switch of ${row.title} has the texts of its options as its name`);
+  }
+}
+
+function checkLinks() {
+  const repository = 'https://github.com/luminusOS/aurora-shell';
+  let opened = '';
+  Gtk.UriLauncher.prototype.launch = function () {
+    opened = this.uri;
+  };
+  for (const [title, uri] of [
+    ['Website', 'https://aurora.luminusos.org'],
+    ['Source Code', repository],
+    ['Report an Issue', `${repository}/issues`],
+  ]) {
+    findRow(title).emit('activated');
+    check(opened === uri, `“${title}” opens ${opened}`);
+  }
+}
+
+async function checkSearch() {
+  const [entry] = findAll(Gtk.SearchEntry);
+  const [bar] = findAll(Gtk.SearchBar);
+  const results = findAll(Adw.Sidebar).find(({ placeholder }) => placeholder);
+  const items = getItems(results.items);
+  const { subtitle: module } = items.find(({ title }) => title === 'Glass Opacity');
+  check(module === 'Frosted Glass', `“Glass Opacity” is an option of “${module}”`);
+  for (const { title, tooltip } of items)
+    check(tooltip === GLib.markup_escape_text(title, -1), `“${title}” has the tooltip ${tooltip}`);
+  check(bar.get_key_capture_widget(), 'Typing in the sidebar does not start a search');
+  const getFound = () =>
+    items.filter((item) => results.filter.match(item)).map(({ title }) => title);
+  press(window, '<Control>f');
+  let announced = '';
+  entry.announce = (message) => (announced = message);
+  for (const [text, titles, message] of [
+    ['  DÓCK size ', ['Maximum Icon Size'], '1 result'],
+    ['frosted opacity', ['Glass Opacity'], '1 result'],
+    ['screenshots search', ['Web Search Engine'], '1 result'],
+    ['intellihide features', ['Dock'], '1 result'],
+    ['nothing like this', [], 'No Results Found'],
+  ]) {
+    entry.text = text;
+    entry.emit('search-changed');
+    check(announced === message, `“${text}” tells a screen reader “${announced}”`);
+    check(getFound().join() === titles.join(), `“${text}” finds ${getFound().join()}`);
+    check(results.get_mapped(), `“${text}” shows no results`);
+  }
+
+  const checkFocus = async (title, focused = title, frames) => {
+    await settle(frames);
+    const row = window.focus_widget.get_ancestor(Adw.PreferencesRow);
+    check(row.title === focused, `“${title}” moves the focus to ${row.title}`);
+    const [, bounds] = row.compute_bounds(window.visible_page);
+    const bottom = bounds.get_y() + bounds.get_height();
+    const isInSight = bounds.get_y() >= 0 && bottom <= window.visible_page.get_height();
+    check(row.get_mapped() && isInSight, `“${title}” opens out of sight`);
+  };
+  const open = async (title, ...expected) => {
+    results.emit(
+      'activated',
+      items.findIndex((item) => item.title === title),
+    );
+    await checkFocus(title, ...expected);
+  };
+  entry.text = 'glass';
+  entry.emit('search-changed');
+  check(results.selected === Gtk.INVALID_LIST_POSITION, 'A result looks open before it is');
+  entry.text = 'weave';
+  entry.emit('activate');
+  check(results.selected_item?.title === 'Icon Weave', 'Enter does not mark the first result');
+  await checkFocus('Icon Weave');
+  check(window.focus_visible, 'Nothing shows which row the search found');
+  await open('Dock');
+  await open('Icon Hover and Press Effects');
+  await open('Custom Menu Commands');
+  // The options of a module that is off stay out of sight, and so do those of another style.
+  await open('Frost Thickness', 'Frosted Glass');
+  settings.set_boolean('module-shell-background-effects', true);
+  await open('Frost Thickness', 'Style');
+  settings.reset('module-shell-background-effects');
+
+  // With animations, the page grows to its new size while the module opens.
+  findRow('Aurora Menu').expanded = false;
+  window.set_default_size(920, 400);
+  await settle();
+  const gtkSettings = Gtk.Settings.get_default();
+  gtkSettings.gtk_enable_animations = true;
+  await open('Custom Menu Commands', undefined, 60);
+  gtkSettings.gtk_enable_animations = false;
+
+  press(results, 'Escape');
+  check(
+    !results.get_mapped() && entry.text === '',
+    'Escape in the results does not end the search',
+  );
+}
+
+async function checkNarrowWindow() {
+  const [view] = findAll(Adw.NavigationSplitView);
+  const pages = findAll(Adw.ViewSwitcherSidebar)[0];
+  window.set_default_size(400, 600);
+  await settle();
+  check(view.collapsed, `A window of ${window.get_width()} pixels shows two columns`);
+  check(pages.mode === Adw.SidebarMode.PAGE, 'The narrow window shows the list of a wide one');
+
+  view.show_content = false;
+  window.visible_page_name = 'privacy';
+  check(view.show_content && view.content.title === 'Privacy', 'The new page does not show');
+  const checkShortcut = async (text) => {
+    press(window, '<Control>f');
+    await settle();
+    const entry = window.focus_widget?.get_ancestor(Gtk.SearchEntry);
+    check(!view.show_content && entry, 'Ctrl+F does not start a search');
+    const [, start, end] = entry.get_selection_bounds();
+    check(entry.text.slice(start, end) === text, `Ctrl+F does not select “${text}”`);
+  };
+  await checkShortcut('');
+
+  pages.emit('activated');
+  check(view.show_content, 'The page that was already there does not show');
+  window.set_default_size(920, 680);
+  await settle();
+  check(!view.collapsed, `A window of ${window.get_width()} pixels shows one column`);
+  find(window, Gtk.SearchEntry, 'placeholder_text', 'Search Settings').text = 'dock';
+  findRow('Privacy Panel').grab_focus();
+  await checkShortcut('dock');
+  findAll(Gtk.SearchBar)[0].search_mode_enabled = false;
+}
 
 function checkModules() {
   for (const { section, title, settingsKey, options = [] } of MODULE_CATALOG) {
-    const { title: sectionTitle } = getSections().find(({ id }) => id === section);
-    const group = find(window, Adw.PreferencesGroup, 'title', sectionTitle);
+    const page = find(window, Adw.PreferencesPage, 'name', section);
     const [type, property] =
       options.length > 0 ? [Adw.ExpanderRow, 'enable_expansion'] : [Adw.SwitchRow, 'active'];
-    const row = find(group, type, 'title', title);
-    check(row, `${title} is not in ${sectionTitle}`);
+    const row = find(page, type, 'title', title);
+    check(row, `${title} is not in ${section}`);
     row[property] = !row[property];
     check(settings.get_boolean(settingsKey) === row[property], `${title} does not turn on or off`);
     for (const option of options)
@@ -103,10 +287,9 @@ function checkShortcut() {
     (widget) => widget instanceof Gtk.ShortcutLabel,
   );
   const button = label.get_ancestor(Gtk.Button);
-  const controllers = button.observe_controllers();
-  const keys = Array.from({ length: controllers.get_n_items() }, (_, i) =>
-    controllers.get_item(i),
-  ).find((controller) => controller instanceof Gtk.EventControllerKey);
+  const keys = getItems(button.observe_controllers()).find(
+    (controller) => controller instanceof Gtk.EventControllerKey,
+  );
   const { SUPER_MASK, SHIFT_MASK } = Gdk.ModifierType;
   const press = (keyval, state = 0) => keys.emit('key-pressed', keyval, 0, state);
   const expectShortcut = (accelerator, text, situation) => {
@@ -146,6 +329,8 @@ function checkCommands() {
   const row = findRow('Custom Menu Commands');
   click('Manage Commands', row);
   const manager = window.visible_dialog;
+  press(window, '<Control>f');
+  check(!findAll(Gtk.SearchBar)[0].search_mode_enabled, 'Ctrl+F searches behind a dialog');
   check(find(manager, Adw.ActionRow, 'title', 'No commands yet'), 'An empty list says nothing');
 
   const fill = (name, command) => {
@@ -210,6 +395,7 @@ function checkCommands() {
 }
 
 try {
+  checkFailure();
   await preferences.fillPreferencesWindow(window);
   window.present();
   await new Promise((resolve) => {
@@ -218,6 +404,10 @@ try {
       return GLib.SOURCE_REMOVE;
     });
   });
+  checkPages();
+  checkLinks();
+  await checkSearch();
+  await checkNarrowWindow();
   checkRows();
   checkShortcut();
   checkCommands();

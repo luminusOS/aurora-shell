@@ -13,8 +13,7 @@ const HIDE_IN_QUICK_SETTINGS_KEY = 'tray-icons-hide-bg-quick-settings';
 export class TrayIcons extends Module {
   override enable(): void {
     const { settings } = this.context;
-    const tray = new TrayContainer(settings);
-    this.scope.onDispose(() => tray.destroy());
+    const tray = new TrayContainer(this.scope, settings);
     Main.panel.addToStatusArea('aurora-tray-icons', tray, 0, 'right');
 
     const watcher = new SniWatcher(this.scope, tray, () => backgroundApps.sync());

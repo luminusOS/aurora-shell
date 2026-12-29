@@ -18,7 +18,7 @@ let opened = [];
 
 /** Removable storage that mounts and ejects like the volumes GVfs announces. */
 class FakeStorage {
-  constructor(name, { canEject }) {
+  constructor(name, { canEject, sortKey = null }) {
     this.connected = true;
     this.mounted = false;
     this.mounts = 0;
@@ -46,6 +46,7 @@ class FakeStorage {
     };
     this.volume = {
       get_name: () => name,
+      get_sort_key: () => sortKey,
       get_icon: () => Gio.ThemedIcon.new('drive-removable-media'),
       get_drive: () => drive,
       get_mount: () => (this.mounted ? mount : null),
@@ -170,6 +171,20 @@ async function opensAndEjectsStorage(input) {
   await waitForFrame(() => getNames(dock) === 'card,Trash,Show Apps', 'the stick to go away');
 }
 
+/** The system lists the volumes in no order that a user would know. */
+async function keepsStorageInOrder() {
+  const volumes = [
+    new FakeStorage('stick', { canEject: true }),
+    new FakeStorage('Card', { canEject: true }),
+    new FakeStorage('zip', { canEject: true, sortKey: '01floppy_zip' }),
+    new FakeStorage('backup', { canEject: true }),
+  ].map(({ volume }) => volume);
+  volumeMonitor.get_volumes = () => volumes;
+  const dock = await createDock({ 'dock-always-show': true, 'dock-show-external-storage': true });
+  const names = getNames(dock);
+  expect(names === 'zip,backup,Card,stick,Show Apps', `The dock has ${names}`);
+}
+
 /** Dialogs of the Shell tell the user about some failures. */
 async function reportsFailures() {
   const stick = new FakeStorage('stick', { canEject: true });
@@ -210,6 +225,10 @@ async function opensTheTrash(input) {
   expect(dock.dash.isInUse(), 'The dock may hide below the menu');
   await input.press(Clutter.KEY_Escape);
   await waitForFrame(() => !trash.menuIsOpen, 'the menu of the trash to close');
+  trash.child.grab_key_focus();
+  await input.press(Clutter.KEY_Menu);
+  await waitForFrame(() => trash.menuIsOpen, 'the menu of the trash to open from the keyboard');
+  await input.press(Clutter.KEY_Escape);
   expectOpened([], 'The menu');
 }
 
@@ -283,6 +302,7 @@ export function run() {
   return runDockScenarios(
     [
       opensAndEjectsStorage,
+      keepsStorageInOrder,
       reportsFailures,
       opensTheTrash,
       emptiesTheTrash,

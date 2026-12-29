@@ -161,20 +161,21 @@ function buildIconSelectRow(
 }
 
 function buildTimeRow(option: OptionOf<'time'>, settings: Gio.Settings): Adw.ActionRow {
-  const createSpin = (key: string, max: number, pageIncrement: number) => {
+  const createSpin = (key: string, label: string, max: number, pageIncrement: number) => {
     const spin = new Gtk.SpinButton({
       adjustment: createAdjustment(0, max, pageIncrement),
       orientation: Gtk.Orientation.VERTICAL,
       numeric: true,
       wrap: true,
     });
+    spin.update_property([Gtk.AccessibleProperty.LABEL], [label]);
     settings.bind(key, spin, 'value', DEFAULT);
     return spin;
   };
   const box = new Gtk.Box({ spacing: 6, valign: Gtk.Align.CENTER });
-  box.append(createSpin(option.hourKey, 23, 1));
+  box.append(createSpin(option.hourKey, _('Hour'), 23, 1));
   box.append(new Gtk.Label({ label: ':' }));
-  box.append(createSpin(option.minuteKey, 59, 10));
+  box.append(createSpin(option.minuteKey, _('Minute'), 59, 10));
 
   const row = new Adw.ActionRow({ title: option.title, subtitle: option.subtitle });
   row.add_suffix(box);

@@ -2,6 +2,8 @@ import type Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import type { SettingsManager } from '~/core/settings.ts';
 import { MaterialBackdrop } from '~/theme/material/materialBackdrop.ts';
@@ -26,8 +28,12 @@ type SurfaceState = { area: MaterialArea; look: MaterialLook | null };
 
 const SETTINGS = 'shell-background-effects';
 
-/** Keeps text readable without the blur, which saving power turns off. */
+/** Least tint without the blur, which saving power turns off. */
 const MIN_PLAIN_OPACITY = 0.76;
+
+/** The same where there is text to read, which would mix with that of the windows behind it. */
+const MIN_PLAIN_TEXT_OPACITY = 0.95;
+const TEXT_AREAS: MaterialArea[] = ['menu', 'notification', 'switcher'];
 
 /** Gives glass to the surfaces of each area, as the settings, contrast and power profile allow. */
 export class Material {
@@ -47,6 +53,7 @@ export class Material {
     scope.connect(_settings, 'changed', sync);
     scope.connect(this._power, 'notify::power-saver-enabled', sync);
     scope.connect(this._accessibility, 'notify::high-contrast', sync);
+    scope.connect(Main.uiGroup, 'notify::opacity', sync);
     scope.onDispose(() => {
       for (const surface of this._surfaces.keys()) surface.setLook(null);
       for (const glass of this._glasses.values()) glass.destroy();
@@ -87,6 +94,8 @@ export class Material {
   private _getLook(area: MaterialArea): MaterialLook | null {
     if (
       this._accessibility.high_contrast ||
+      // The zoom of the Shell hides the original and shows a clone, which nothing can copy.
+      Main.uiGroup.opacity === 0 ||
       !this._settings.getBoolean(`module-${SETTINGS}`) ||
       !this._settings.getBoolean(`${SETTINGS}-${area}`)
     ) {
@@ -99,6 +108,7 @@ export class Material {
     });
     if (!this._power.power_saver_enabled) return look;
 
-    return { radius: 0, tintOpacity: Math.max(look.tintOpacity, MIN_PLAIN_OPACITY) };
+    const minimum = TEXT_AREAS.includes(area) ? MIN_PLAIN_TEXT_OPACITY : MIN_PLAIN_OPACITY;
+    return { radius: 0, tintOpacity: Math.max(look.tintOpacity, minimum) };
   }
 }

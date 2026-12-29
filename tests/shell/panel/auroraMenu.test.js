@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
@@ -194,10 +195,10 @@ async function opensApplications() {
   const downloads = GLib.get_user_special_dir(DIRECTORY_DOWNLOAD) || GLib.get_home_dir();
   expectToOpen('Downloads', `file://${downloads}`);
 
-  installed = ['org.gnome.Extensions.desktop'];
-  expectToOpen('Extensions', 'org.gnome.Extensions.desktop');
-  installed.push('com.mattjakeman.ExtensionManager.desktop');
+  installed = ['com.mattjakeman.ExtensionManager.desktop'];
   expectToOpen('Extensions', 'com.mattjakeman.ExtensionManager.desktop');
+  installed.push('org.gnome.Extensions.desktop');
+  expectToOpen('Extensions', 'org.gnome.Extensions.desktop');
 }
 
 async function changesThePanel() {
@@ -218,10 +219,33 @@ async function changesThePanel() {
   expect(!getActivities().visible, 'Activities remains after the module returns');
 }
 
+/** The top bar holds notifications back while a menu on their side of the screen is open. */
+async function letsNotificationsShowAgain() {
+  const { messageTray } = Main;
+  const { bannerAlignment } = messageTray;
+  messageTray.bannerAlignment = Clutter.ActorAlign.START;
+  try {
+    openMenu();
+    expect(messageTray._bannerBlocked, 'The open menu does not hold notifications back');
+    await setEnabled(false);
+    expect(!messageTray._bannerBlocked, 'Notifications are held back without the menu');
+  } finally {
+    messageTray.bannerAlignment = bannerAlignment;
+    messageTray.bannerBlocked = false;
+  }
+}
+
 export async function run() {
   await waitForExtension(EXTENSION_UUID);
   await runScenarios(
-    [showsTheChosenItems, runsCommands, listsRecentItems, opensApplications, changesThePanel],
+    [
+      showsTheChosenItems,
+      runsCommands,
+      listsRecentItems,
+      opensApplications,
+      changesThePanel,
+      letsNotificationsShowAgain,
+    ],
     async (scenario) => {
       await setEnabled(true);
       try {

@@ -19,7 +19,7 @@ export const manifest: ModuleManifest = {
 };
 ```
 
-`key` identifies the runtime factory and documentation entry. `settingsKey` is the master switch. Choose one existing section: `dock-panel`, `appearance`, `behavior`, or `privacy-clipboard`.
+`key` identifies the runtime factory and documentation entry. `settingsKey` is the master switch. Choose one existing section, which is a page of the preferences: `dock`, `top-bar`, `quick-settings`, `appearance`, `behavior`, `screenshots`, `clipboard`, or `privacy`.
 
 Runtime policy is optional. Its defaults are `{ roles: ['desktop'], scope: 'session' }`. Add policy only when the feature differs from that default:
 
@@ -55,7 +55,7 @@ Extend `Module`. It comes with a `LifecycleScope` in `this.scope`, which `disabl
 export class MyModule extends Module {
   override enable(): void {
     const button = new PanelMenu.Button(0, 'My Module');
-    this.scope.onDispose(() => button.destroy());
+    this.scope.onDispose(() => destroyPanelButton(button));
 
     this.scope.connect(Main.overview, 'showing', () => button.hide());
     followSettings(this.scope, this.context.settings, ['my-module-label'], () => {
@@ -71,7 +71,9 @@ export class MyModule extends Module {
 
 `ModuleManager` creates a new object each time the module is enabled, so an object is enabled only once and starts without leftovers. It also calls `disable()` when `enable()` throws, so register each cleanup right after acquiring the resource.
 
-Anything created after `enable()` must have an owner: signals, GLib sources, D-Bus subscriptions, cancellables, patches, actors, menus, and global settings changes. Cleanups run in reverse order, which matters when later resources depend on earlier ones. Objects that live as long as the module take its scope as their first argument; an actor cleans up in its own `destroy()`.
+The top bar keeps the menus of its buttons, so take a button away with `destroyPanelButton()`, which makes it let go of them.
+
+Anything created after `enable()` must have an owner: signals, GLib sources, D-Bus subscriptions, cancellables, patches, actors, menus, and global settings changes. Cleanups run in reverse order, which matters when later resources depend on earlier ones. Objects that live as long as the module take its scope as their first argument; an actor that comes and goes cleans up in its own `destroy()`.
 
 These helpers cover the usual cases:
 
@@ -110,7 +112,7 @@ Use [Testing](testing.md) to choose Toolbox and package checks when the change c
 Use `logger` from `~/core/logger.ts`. Include the owning feature as a PascalCase prefix and log only state that helps diagnose a failure:
 
 ```typescript
-logger.warn('Service is unavailable', { prefix: '[MyModule]' });
+logger.warn('Service is unavailable', { prefix: 'MyModule' });
 ```
 
 Aurora Shell follows the [GNOME Extensions review guidelines](https://gjs.guide/extensions/review-guidelines/review-guidelines.html). In particular, do no dynamic work at import or construction time, clean up all enabled resources, keep GTK/Adw out of the Shell process, keep Shell libraries out of preferences, declare clipboard access, and do not ship executable binaries.

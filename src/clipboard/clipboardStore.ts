@@ -168,6 +168,7 @@ export class ClipboardStore extends EventEmitter<StoreSignals> {
 
   private _forget(entry: ClipboardEntry): void {
     this._entries.delete(entry.contentKey);
+    this._log.forget();
     if (entry.kind === 'image') this._images.delete(entry.filePath);
   }
 }

@@ -28,14 +28,31 @@ import { manifest as wiggleCursor } from '~/desktop/wiggleCursor/wiggleCursor.ma
 
 import type { ModuleManifest } from '~/module.ts';
 
-export type ModuleSection = { id: string; title: string };
+export type ModuleSection = { id: string; title: string; iconName: string };
 
+/** The pages of the preferences. */
 export function getSections(): ModuleSection[] {
   return [
-    { id: 'dock-panel', title: _('Dock &amp; Panel') },
-    { id: 'appearance', title: _('Appearance') },
-    { id: 'behavior', title: _('Behavior') },
-    { id: 'privacy-clipboard', title: _('Privacy &amp; Clipboard') },
+    { id: 'dock', title: _('Dock'), iconName: 'aurora-dock-symbolic' },
+    { id: 'top-bar', title: _('Top Bar'), iconName: 'aurora-top-bar-symbolic' },
+    {
+      id: 'quick-settings',
+      title: _('Quick Settings'),
+      iconName: 'aurora-quick-settings-symbolic',
+    },
+    {
+      id: 'appearance',
+      title: _('Appearance'),
+      iconName: 'preferences-desktop-appearance-symbolic',
+    },
+    {
+      id: 'behavior',
+      title: _('Behavior'),
+      iconName: 'preferences-desktop-multitasking-symbolic',
+    },
+    { id: 'screenshots', title: _('Screenshots'), iconName: 'camera-photo-symbolic' },
+    { id: 'clipboard', title: _('Clipboard'), iconName: 'edit-paste-symbolic' },
+    { id: 'privacy', title: _('Privacy'), iconName: 'preferences-system-privacy-symbolic' },
   ];
 }
 

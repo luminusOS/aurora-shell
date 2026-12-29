@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aurora-shell\n"
 "Report-Msgid-Bugs-To: https://github.com/luminusOS/aurora-shell/issues\n"
-"POT-Creation-Date: 2026-12-26 21:05-0300\n"
+"POT-Creation-Date: 2026-12-29 02:40-0300\n"
 "PO-Revision-Date: 2026-07-16 09:20-0300\n"
 "Last-Translator: Aurora Shell Contributors\n"
 "Language-Team: Portuguese (Brazil)\n"
@@ -16,60 +16,60 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: dist/capture/captureOcrSession.js:29 dist/capture/captureOcrSession.js:34
+#: dist/capture/captureOcrSession.js:29 dist/capture/captureOcrSession.js:35
 msgid "Extract text"
 msgstr "Extrair texto"
 
-#: dist/capture/captureOcrSession.js:41
+#: dist/capture/captureOcrSession.js:43
 msgid "Copy text"
 msgstr "Copiar texto"
 
-#: dist/capture/captureOcrSession.js:44
+#: dist/capture/captureOcrSession.js:46
 msgid "Search the web"
 msgstr "Pesquisar na web"
 
-#: dist/capture/captureOcrSession.js:97
+#: dist/capture/captureOcrSession.js:99
 msgid "OCR unavailable"
 msgstr "OCR indisponível"
 
-#: dist/capture/captureOcrSession.js:97
+#: dist/capture/captureOcrSession.js:99
 msgid "Tesseract OCR and language data are not installed"
 msgstr "O Tesseract OCR e os dados de idioma não estão instalados"
 
-#: dist/capture/captureOcrSession.js:110 dist/capture/captureOcrSession.js:140
-#: dist/capture/captureOcrSession.js:155
+#: dist/capture/captureOcrSession.js:112 dist/capture/captureOcrSession.js:142
+#: dist/capture/captureOcrSession.js:157
 msgid "OCR"
 msgstr "OCR"
 
-#: dist/capture/captureOcrSession.js:110
+#: dist/capture/captureOcrSession.js:112
 msgid "No text found in the screenshot"
 msgstr "Nenhum texto encontrado na captura de tela"
 
-#: dist/capture/captureOcrSession.js:114
+#: dist/capture/captureOcrSession.js:116
 msgid "OCR failed"
 msgstr "Falha no OCR"
 
-#: dist/capture/captureOcrSession.js:114
+#: dist/capture/captureOcrSession.js:116
 msgid "Text recognition failed"
 msgstr "Falha no reconhecimento de texto"
 
-#: dist/capture/captureOcrSession.js:140
+#: dist/capture/captureOcrSession.js:142
 msgid "Recognized text copied"
 msgstr "Texto reconhecido copiado"
 
-#: dist/capture/captureOcrSession.js:155
+#: dist/capture/captureOcrSession.js:157
 msgid "Could not open the web search"
-msgstr "Não foi possível abrir a pesquisa na web."
+msgstr "Não foi possível abrir a pesquisa na web"
 
-#: dist/capture/captureOverlay.js:174
+#: dist/capture/captureOverlay.js:168
 msgid "Screenshot failed"
 msgstr "Falha na captura de tela"
 
-#: dist/capture/captureOverlay.js:174
+#: dist/capture/captureOverlay.js:168
 msgid "Could not export the annotated screenshot"
 msgstr "Não foi possível exportar a captura de tela anotada"
 
-#: dist/capture/captureOverlay.js:189
+#: dist/capture/captureOverlay.js:183
 msgid "Type annotation text"
 msgstr "Digite o texto da anotação"
 
@@ -138,7 +138,7 @@ msgid "Show annotation tools when the screenshot interface opens"
 msgstr "Mostra ferramentas de anotação ao abrir a interface de captura de tela"
 
 #: dist/capture/captureTools.manifest.js:13
-msgid "Optical character recognition"
+msgid "Optical Character Recognition"
 msgstr "Reconhecimento óptico de caracteres"
 
 #: dist/capture/captureTools.manifest.js:14
@@ -147,7 +147,7 @@ msgstr ""
 "Mostra uma ação local de OCR com Tesseract ao lado do controle do ponteiro"
 
 #: dist/capture/captureTools.manifest.js:19
-msgid "OCR languages"
+msgid "OCR Languages"
 msgstr "Idiomas do OCR"
 
 #: dist/capture/captureTools.manifest.js:20
@@ -158,7 +158,7 @@ msgstr ""
 "idioma do sistema"
 
 #: dist/capture/captureTools.manifest.js:25
-msgid "Web search engine"
+msgid "Web Search Engine"
 msgstr "Mecanismo de pesquisa na web"
 
 #: dist/capture/captureTools.manifest.js:26
@@ -194,14 +194,14 @@ msgstr "Limpar histórico"
 msgid "Cancel"
 msgstr "Cancelar"
 
-#: dist/clipboard/clipboardCardBuilders.js:63
+#: dist/clipboard/clipboardCardBuilders.js:65
 #, javascript-format
 msgid "%d lines"
 msgstr "%d linhas"
 
 #: dist/clipboard/clipboardHistory.manifest.js:8
 #: dist/clipboard/clipboardIndicator.js:18
-#: dist/clipboard/clipboardManager.js:124
+#: dist/clipboard/clipboardManager.js:122
 msgid "Clipboard History"
 msgstr "Histórico da área de transferência"
 
@@ -227,8 +227,7 @@ msgid ""
 "you turn this on."
 msgstr ""
 "Quando desativado, usa um histórico separado para a sessão. Os itens salvos "
-"anteriormente voltam ao ativar esta opção.Histórico pesquisável da área de "
-"transferência, com fixação e navegação por teclado"
+"anteriormente voltam ao ativar esta opção."
 
 #: dist/clipboard/clipboardHistory.manifest.js:27
 msgid "Link Previews"
@@ -263,21 +262,29 @@ msgstr ""
 "Insere o texto selecionado no campo que estava em foco anteriormente. "
 "Atenção: requer um campo Wayland ativo compatível com text-input-v3"
 
-#: dist/clipboard/clipboardItem.js:117
-msgid "Copy"
-msgstr "Copiar"
-
-#: dist/clipboard/clipboardItem.js:119
+#: dist/clipboard/clipboardItem.js:33 dist/clipboard/clipboardItem.js:133
 msgid "Unpin"
 msgstr "Desafixar"
 
-#: dist/clipboard/clipboardItem.js:119
+#: dist/clipboard/clipboardItem.js:33 dist/clipboard/clipboardItem.js:133
 msgid "Pin"
 msgstr "Fixar"
 
-#: dist/clipboard/clipboardItem.js:121
+#: dist/clipboard/clipboardItem.js:38 dist/clipboard/clipboardItem.js:135
 msgid "Delete"
 msgstr "Excluir"
+
+#: dist/clipboard/clipboardItem.js:41
+msgid "More Options"
+msgstr "Mais opções"
+
+#: dist/clipboard/clipboardItem.js:131
+msgid "Copy"
+msgstr "Copiar"
+
+#: dist/clipboard/clipboardItem.js:145
+msgid "Image"
+msgstr "Imagem"
 
 #: dist/clipboard/clipboardList.js:100
 msgid "No Results"
@@ -295,7 +302,7 @@ msgstr "Tente outra busca."
 msgid "Copy text, links, code, or images to see them here."
 msgstr "Copie textos, links, códigos ou imagens para vê-los aqui."
 
-#: dist/clipboard/clipboardManager.js:125
+#: dist/clipboard/clipboardManager.js:123
 msgid "Could not save clipboard history. Cleared items may remain on disk."
 msgstr ""
 "Não foi possível salvar o histórico da área de transferência. Itens limpos "
@@ -330,6 +337,10 @@ msgstr "Sair"
 #: dist/desktop/trayIcons/trayIcons.manifest.js:8
 msgid "Tray Icons"
 msgstr "Ícones da bandeja"
+
+#: dist/desktop/trayIcons/trayContainer.js:70
+msgid "Hidden Icons"
+msgstr "Ícones ocultos"
 
 #: dist/desktop/trayIcons/trayIcons.manifest.js:9
 msgid "System tray with SNI and background app icons"
@@ -372,13 +383,13 @@ msgstr ""
 
 #: dist/desktop/trayIcons/trayIcons.manifest.js:44
 msgid "Hide Background Apps from Quick Settings"
-msgstr "Ocultar aplicativos em segundo plano das Configurações Rápidas"
+msgstr "Ocultar aplicativos em segundo plano das Configurações rápidas"
 
 #: dist/desktop/trayIcons/trayIcons.manifest.js:45
 msgid "Hide the Background Apps section from the Quick Settings dropdown"
 msgstr ""
 "Oculta a seção Aplicativos em segundo plano do menu suspenso de "
-"Configurações Rápidas"
+"Configurações rápidas"
 
 #: dist/desktop/trayIcons/trayIcons.manifest.js:50
 msgid "Recolor Symbolic Tray Icons"
@@ -398,7 +409,7 @@ msgstr "Ampliar cursor ao agitar"
 msgid "Shake the mouse to enlarge the pointer"
 msgstr "Agite o mouse para ampliar o ponteiro"
 
-#: dist/dev/devTool.js:46 dist/dev/preferencesPage.js:14
+#: dist/dev/devTool.js:47 dist/dev/preferencesPage.js:14
 msgid "Developer Tools"
 msgstr "Ferramentas de desenvolvedor"
 
@@ -440,7 +451,7 @@ msgstr ""
 msgid "Close"
 msgstr "Fechar"
 
-#: dist/dock/dock.manifest.js:8
+#: dist/dock/dock.manifest.js:8 dist/moduleCatalog.js:31
 #: dist/theme/shellBackgroundEffects.manifest.js:50
 msgid "Dock"
 msgstr "Dock"
@@ -549,7 +560,7 @@ msgstr ""
 "aplicativos em execução"
 
 #: dist/dock/dock.manifest.js:79
-msgid "Icon Hover &amp; Press Effects"
+msgid "Icon Hover and Press Effects"
 msgstr "Efeitos ao passar o mouse e pressionar o ícone"
 
 #: dist/dock/dock.manifest.js:80
@@ -606,65 +617,77 @@ msgstr "Lixeira"
 msgid "Empty Trash"
 msgstr "Esvaziar lixeira"
 
-#: dist/moduleCatalog.js:31
-msgid "Dock &amp; Panel"
-msgstr "Dock e painel"
+#: dist/moduleCatalog.js:32 dist/theme/shellBackgroundEffects.manifest.js:44
+msgid "Top Bar"
+msgstr "Barra superior"
 
-#: dist/moduleCatalog.js:32
+#: dist/moduleCatalog.js:35
+msgid "Quick Settings"
+msgstr "Configurações rápidas"
+
+#: dist/moduleCatalog.js:40
 msgid "Appearance"
 msgstr "Aparência"
 
-#: dist/moduleCatalog.js:33
+#: dist/moduleCatalog.js:45
 msgid "Behavior"
 msgstr "Comportamento"
 
-#: dist/moduleCatalog.js:34
-msgid "Privacy &amp; Clipboard"
-msgstr "Privacidade e área de transferência"
+#: dist/moduleCatalog.js:48
+msgid "Screenshots"
+msgstr "Capturas de tela"
 
-#: dist/panel/auroraMenu.js:82
+#: dist/moduleCatalog.js:49
+msgid "Clipboard"
+msgstr "Área de transferência"
+
+#: dist/moduleCatalog.js:50 dist/privacy/privacy.manifest.js:8
+msgid "Privacy"
+msgstr "Privacidade"
+
+#: dist/panel/auroraMenu.js:83
 msgid "About This PC"
 msgstr "Sobre este computador"
 
-#: dist/panel/auroraMenu.js:87
+#: dist/panel/auroraMenu.js:88
 msgid "Home Folder"
 msgstr "Pasta pessoal"
 
-#: dist/panel/auroraMenu.js:90
+#: dist/panel/auroraMenu.js:91
 msgid "Downloads"
 msgstr "Downloads"
 
-#: dist/panel/auroraMenu.js:99
+#: dist/panel/auroraMenu.js:100
 msgid "System Settings"
 msgstr "Configurações do sistema"
 
-#: dist/panel/auroraMenu.js:104
+#: dist/panel/auroraMenu.js:105
 msgid "Software"
 msgstr "Aplicativos"
 
-#: dist/panel/auroraMenu.js:112
+#: dist/panel/auroraMenu.js:113
 msgid "Extensions"
 msgstr "Extensões"
 
-#: dist/panel/auroraMenu.js:152
+#: dist/panel/auroraMenu.js:155
 msgid "Recent Items"
 msgstr "Itens recentes"
 
-#: dist/panel/auroraMenu.js:160
+#: dist/panel/auroraMenu.js:161
 msgid "No recent items"
 msgstr "Nenhum item recente"
 
-#: dist/panel/auroraMenu.js:165
+#: dist/panel/auroraMenu.js:166
 msgid "Could not open the selected recent item."
 msgstr "Não foi possível abrir o item recente selecionado."
 
-#: dist/panel/auroraMenu.js:177
+#: dist/panel/auroraMenu.js:178
 msgid "Could not launch the selected command."
 msgstr "Não foi possível iniciar o comando selecionado."
 
-#: dist/panel/auroraMenu.js:183 dist/panel/auroraMenu.manifest.js:8
+#: dist/panel/auroraMenu.js:184 dist/panel/auroraMenu.manifest.js:8
 msgid "Aurora Menu"
-msgstr "Aurora Menu"
+msgstr "Menu Aurora"
 
 #: dist/panel/auroraMenu.manifest.js:9
 msgid "Aurora panel menu with recent items and useful shortcuts"
@@ -779,7 +802,7 @@ msgid ""
 "Shows battery level and animated icons in the Bluetooth Quick Settings panel"
 msgstr ""
 "Mostra o nível da bateria e ícones animados no painel de Configurações "
-"Rápidas do Bluetooth"
+"rápidas do Bluetooth"
 
 #: dist/panel/clock/calendarReminders/calendarAlerts.js:39
 msgid "Calendar reminder"
@@ -884,17 +907,17 @@ msgstr "Mostrar clima após o relógio"
 msgid "Place the weather indicator after the clock instead of before it"
 msgstr "Posiciona o indicador meteorológico depois do relógio, em vez de antes"
 
-#: dist/panel/externalBrightness/brightnessItem.js:84
+#: dist/panel/externalBrightness/brightnessItem.js:83
 #, javascript-format
 msgid "Brightness of %s"
 msgstr "Brilho de %s"
 
-#: dist/panel/externalBrightness/brightnessItem.js:105
+#: dist/panel/externalBrightness/brightnessItem.js:104
 msgid "Open brightness menu"
 msgstr "Abrir menu de brilho"
 
+#: dist/panel/externalBrightness/brightnessItem.js:105
 #: dist/panel/externalBrightness/brightnessItem.js:106
-#: dist/panel/externalBrightness/brightnessItem.js:107
 msgid "Brightness"
 msgstr "Brilho"
 
@@ -913,7 +936,7 @@ msgstr ""
 #: dist/panel/externalBrightness/externalBrightness.manifest.js:17
 #: dist/preferences/brightnessCalibration.js:145
 #: dist/preferences/brightnessCalibration.js:168
-msgid "Monitor calibration"
+msgid "Monitor Calibration"
 msgstr "Calibração de monitores"
 
 #: dist/panel/externalBrightness/externalBrightness.manifest.js:18
@@ -921,7 +944,7 @@ msgid "Configure raw DDC limits or pause individual external displays"
 msgstr ""
 "Configure limites DDC brutos ou pause monitores externos individualmente"
 
-#: dist/panel/externalBrightness/externalDisplay.js:47
+#: dist/panel/externalBrightness/externalDisplay.js:50
 msgid "External Display"
 msgstr "Monitor externo"
 
@@ -966,15 +989,15 @@ msgstr "Silenciar"
 msgid "No audio playing"
 msgstr "Nenhum áudio em reprodução"
 
-#: dist/panel/volumeMixer/volumeMixer.js:30
-#: dist/panel/volumeMixer/volumeMixer.js:45
+#: dist/panel/volumeMixer/volumeMixer.js:31
+#: dist/panel/volumeMixer/volumeMixer.js:47
 #: dist/panel/volumeMixer/volumeMixer.manifest.js:8
 msgid "Volume Mixer"
-msgstr "Mixer de Volume"
+msgstr "Mixer de volume"
 
 #: dist/panel/volumeMixer/volumeMixer.manifest.js:9
 msgid "Per-application volume control in Quick Settings"
-msgstr "Controle de volume por aplicativo nas Configurações Rápidas"
+msgstr "Controle de volume por aplicativo nas Configurações rápidas"
 
 #: dist/panel/volumeMixer/volumeMixer.manifest.js:13
 msgid "Always Show"
@@ -1028,7 +1051,7 @@ msgstr ""
 
 #: dist/patches/pipOnTop.manifest.js:8
 msgid "Pip On Top"
-msgstr "PiP Sempre no Topo"
+msgstr "PiP sempre no topo"
 
 #: dist/patches/pipOnTop.manifest.js:9
 msgid "Keeps Picture-in-Picture windows above others across workspaces"
@@ -1038,11 +1061,11 @@ msgstr ""
 
 #: dist/patches/velaVpnQuickSettings.manifest.js:8
 msgid "Vela VPN Quick Settings"
-msgstr "Configurações Rápidas da VPN Vela"
+msgstr "Configurações rápidas da VPN Vela"
 
 #: dist/patches/velaVpnQuickSettings.manifest.js:9
 msgid "Routes VPN Quick Settings activation through Vela"
-msgstr "Direciona a ativação das Configurações Rápidas de VPN pelo Vela"
+msgstr "Direciona a ativação das Configurações rápidas de VPN pelo Vela"
 
 #: dist/patches/velaVpnQuickSettings.manifest.js:13
 msgid "Use GNOME Shell Fallback"
@@ -1064,44 +1087,65 @@ msgstr "Indicador XWayland"
 msgid "Shows an X11 badge on XWayland apps in the Alt+Tab switcher"
 msgstr "Mostra um emblema X11 em aplicativos XWayland no alternador Alt+Tab"
 
+#: dist/preferences/aboutPage.js:21
+#, javascript-format
+msgid "Version %s"
+msgstr "Versão %s"
+
+#: dist/preferences/aboutPage.js:26
+msgid "Website"
+msgstr "Site"
+
+#: dist/preferences/aboutPage.js:27
+msgid "Source Code"
+msgstr "Código-fonte"
+
+#: dist/preferences/aboutPage.js:28
+msgid "Report an Issue"
+msgstr "Relatar um problema"
+
+#: dist/preferences/aboutPage.js:31
+msgid "About"
+msgstr "Sobre"
+
 #: dist/preferences/brightnessCalibration.js:41
 msgid "Configure…"
 msgstr "Configurar…"
 
 #: dist/preferences/brightnessCalibration.js:51
-msgid "Control paused"
+msgid "Control Paused"
 msgstr "Controle pausado"
 
 #: dist/preferences/brightnessCalibration.js:53
-msgid "Manual limits active"
+msgid "Manual Limits Active"
 msgstr "Limites manuais ativos"
 
 #: dist/preferences/brightnessCalibration.js:55
-msgid "Using reported range"
+msgid "Using Reported Range"
 msgstr "Usando a faixa informada"
 
 #: dist/preferences/brightnessCalibration.js:86
-msgid "Use reported range"
+msgid "Use Reported Range"
 msgstr "Usar faixa informada"
 
 #: dist/preferences/brightnessCalibration.js:87
-msgid "Minimum raw value"
+msgid "Minimum Raw Value"
 msgstr "Valor bruto mínimo"
 
 #: dist/preferences/brightnessCalibration.js:88
-msgid "Maximum raw value"
+msgid "Maximum Raw Value"
 msgstr "Valor bruto máximo"
 
 #: dist/preferences/brightnessCalibration.js:90
-msgid "Apply without changing brightness"
+msgid "Apply Without Changing Brightness"
 msgstr "Aplicar sem alterar o brilho"
 
 #: dist/preferences/brightnessCalibration.js:93
-msgid "Pause control"
+msgid "Pause Control"
 msgstr "Pausar controle"
 
 #: dist/preferences/brightnessCalibration.js:94
-msgid "Apply limits"
+msgid "Apply Limits"
 msgstr "Aplicar limites"
 
 #: dist/preferences/brightnessCalibration.js:102
@@ -1122,7 +1166,7 @@ msgid "Use whole numbers: 0 ≤ minimum < maximum ≤ 65535."
 msgstr "Use números inteiros: 0 ≤ mínimo < máximo ≤ 65535."
 
 #: dist/preferences/brightnessCalibration.js:132
-msgid "Refresh displays"
+msgid "Refresh Displays"
 msgstr "Atualizar telas"
 
 #: dist/preferences/brightnessCalibration.js:139
@@ -1136,15 +1180,15 @@ msgstr ""
 "modelo."
 
 #: dist/preferences/brightnessCalibration.js:170
-msgid "Loading displays…"
+msgid "Loading Displays…"
 msgstr "Carregando telas…"
 
 #: dist/preferences/brightnessCalibration.js:196
-msgid "External displays"
+msgid "External Displays"
 msgstr "Monitores externos"
 
 #: dist/preferences/brightnessCalibration.js:197
-msgid "No external displays available"
+msgid "No External Displays Available"
 msgstr "Nenhum monitor externo disponível"
 
 #: dist/preferences/brightnessCalibration.js:199
@@ -1155,7 +1199,7 @@ msgstr ""
 "necessário."
 
 #: dist/preferences/brightnessCalibration.js:205
-msgid "Calibration unavailable"
+msgid "Calibration Unavailable"
 msgstr "Calibração indisponível"
 
 #: dist/preferences/brightnessCalibration.js:207
@@ -1262,18 +1306,6 @@ msgstr "Nenhum comando ainda"
 msgid "Use Add Command to create a shortcut in Aurora Menu"
 msgstr "Use Adicionar comando para criar um atalho no Menu Aurora"
 
-#: dist/preferences/generalPreferences.js:17
-msgid "General"
-msgstr "Geral"
-
-#: dist/preferences/generalPreferences.js:34
-msgid "Aurora Shell logo"
-msgstr "Logo do Aurora Shell"
-
-#: dist/preferences/generalPreferences.js:41
-msgid "Access website"
-msgstr "Acessar website"
-
 #: dist/preferences/optionRows.js:68
 msgid "Reset to Default"
 msgstr "Restaurar padrão"
@@ -1286,17 +1318,44 @@ msgstr "Menos"
 msgid "More"
 msgstr "Mais"
 
-#: dist/preferences/optionRows.js:183
+#: dist/preferences/optionRows.js:168
+msgid "Hour"
+msgstr "Hora"
+
+#: dist/preferences/optionRows.js:170
+msgid "Minute"
+msgstr "Minuto"
+
+#: dist/preferences/optionRows.js:184
 msgid "Press a shortcut…"
 msgstr "Pressione um atalho…"
 
-#: dist/preferences/optionRows.js:183
+#: dist/preferences/optionRows.js:184
 msgid "Disabled"
 msgstr "Desativado"
 
-#: dist/privacy/privacy.manifest.js:8
-msgid "Privacy"
-msgstr "Privacidade"
+#: dist/preferences/settingsSearch.js:61
+msgid "Search"
+msgstr "Pesquisar"
+
+#: dist/preferences/settingsSearch.js:63
+msgid "Search Settings"
+msgstr "Pesquisar configurações"
+
+#: dist/preferences/settingsSearch.js:68 dist/preferences/settingsSearch.js:85
+msgid "No Results Found"
+msgstr "Nenhum resultado encontrado"
+
+#: dist/preferences/settingsSearch.js:69
+msgid "Try a different search"
+msgstr "Tente uma pesquisa diferente"
+
+#: dist/preferences/settingsSearch.js:84
+#, javascript-format
+msgid "%d result"
+msgid_plural "%d results"
+msgstr[0] "%d resultado"
+msgstr[1] "%d resultados"
 
 #: dist/privacy/privacy.manifest.js:9
 msgid "Screen sharing privacy features"
@@ -1392,10 +1451,6 @@ msgstr "Opacidade do vidro"
 msgid "More opaque glass is easier to read on"
 msgstr "Quanto mais opaco o vidro, mais fácil é ler sobre ele"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:44
-msgid "Top Bar"
-msgstr "Barra superior"
-
 #: dist/theme/shellBackgroundEffects.manifest.js:45
 msgid "Use the glass in the top bar"
 msgstr "Usar o vidro na barra superior"
@@ -1406,11 +1461,11 @@ msgstr "Usar o vidro no Aurora Dock"
 
 #: dist/theme/shellBackgroundEffects.manifest.js:56
 msgid "Menus and Quick Settings"
-msgstr "Menus e Configurações Rápidas"
+msgstr "Menus e Configurações rápidas"
 
 #: dist/theme/shellBackgroundEffects.manifest.js:57
 msgid "Use the glass in menus, the calendar and Quick Settings"
-msgstr "Usar o vidro nos menus, no calendário e nas Configurações Rápidas"
+msgstr "Usar o vidro nos menus, no calendário e nas Configurações rápidas"
 
 #: dist/theme/shellBackgroundEffects.manifest.js:62
 msgid "Notifications and OSD"
@@ -1446,7 +1501,7 @@ msgstr "Usar o mesmo desfoque nos aplicativos que pedem um"
 
 #: dist/theme/themeChanger.manifest.js:8
 msgid "Theme Changer"
-msgstr "Alternador de Tema"
+msgstr "Alternador de tema"
 
 #: dist/theme/themeChanger.manifest.js:9
 msgid "Monitors and synchronizes GNOME color scheme"

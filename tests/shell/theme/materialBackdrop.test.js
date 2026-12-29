@@ -1,5 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -264,6 +266,38 @@ async function capturesOnlyWhenSomethingBehindItChanges() {
   });
 }
 
+/** Mutter tells that a window changed, but not where. */
+async function ignoresDistantChangesOfALargeWindow() {
+  await withScene(FROSTED, async (scene) => {
+    await scene.openWindow({ width: 1000, height: 600 });
+    const [actor] = scene.windows;
+    const spot = new St.Widget({ width: 40, height: 40 });
+    actor.add_child(spot);
+    const redraw = (color) =>
+      readFrame(scene.view, () => {
+        spot.style = `background-color: ${color};`;
+        actor.emit('damaged');
+      });
+
+    spot.set_position(20, 20);
+    await waitForLayout();
+    captures.count = 0;
+    for (const color of ['red', 'white', 'red', 'white']) await redraw(color);
+    expect(captures.count === 0, `A distant change caused ${captures.count} captures`);
+
+    // Behind the middle of the glass.
+    const [, x, y] = actor.transform_stage_point(...scene.center);
+    spot.set_position(x, y);
+    await waitForLayout();
+    for (const color of ['black', 'white']) await redraw(color);
+    await waitForFrame(() => !scene.glass._request._pending, 'the copy');
+    const shown = await readFrame(scene.view);
+    const fresh = await readFrame(scene.view, () => scene.glass._request.invalidate());
+    const [level, expected] = [shown, fresh].map(({ pixel }) => pixel(...scene.center));
+    expect(isClose(level, expected, 1), `The glass shows ${level} instead of ${expected}`);
+  });
+}
+
 async function waitsUntilAWindowHasAPlace() {
   await withScene(FROSTED, async (scene) => {
     const { get_transformed_extents: getExtents } = Clutter.Actor.prototype;
@@ -352,6 +386,43 @@ async function capturesOnceItIsVisible() {
   });
 }
 
+/** The Shell shows the top bar again when the frame without the fullscreen window has begun. */
+async function isBlurredInItsFirstFrame() {
+  await withScene(FROSTED, async (scene) => {
+    const window = await scene.openWindow();
+    await scene.settle(window, NEAR);
+    scene.surface.hide();
+    await waitForLayout();
+
+    const { pixel } = await readFrame(scene.view, () => {
+      global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+        scene.surface.show();
+        return GLib.SOURCE_REMOVE;
+      });
+    });
+    const [, , blue] = pixel(...scene.edge);
+    expect(blue > 60, `The first frame has no blur: ${blue}`);
+  });
+}
+
+async function keepsItsColorWithoutACopy() {
+  await withScene({ radius: 24, tintOpacity: 1 }, async (scene) => {
+    scene.shape.style = 'background-color: rgba(200, 0, 0, 0);';
+    const { blit } = Cogl.Framebuffer.prototype;
+    Cogl.Framebuffer.prototype.blit = function (target, ...area) {
+      if (target.get_width() < this.get_width()) throw new Error('Refused');
+      return blit.call(this, target, ...area);
+    };
+    try {
+      const { pixel } = await readFrame(scene.view, () => scene.glass._request.invalidate());
+      const color = pixel(...scene.center);
+      expect(isClose(color, [200, 0, 0]), `Without a copy, the glass is ${color}`);
+    } finally {
+      Cogl.Framebuffer.prototype.blit = blit;
+    }
+  });
+}
+
 async function followsItsShape() {
   await withScene({ radius: 24, tintOpacity: 1 }, async (scene) => {
     const { shape } = scene;
@@ -423,13 +494,18 @@ async function survivesNewSettingsOfTheMonitor() {
 async function letsTheShellRest() {
   await withScene(FROSTED, async (scene) => {
     const window = await scene.openWindow();
-    await scene.settle(window, NEAR);
-    let frames = 0;
-    const id = global.stage.connect('after-update', () => frames++);
-    await waitForTiming(1000, 'negative check that a still glass schedules no frames');
-    global.stage.disconnect(id);
-    // The Shell causes a few by itself, but restless glass would ask for one after the other.
-    expect(frames <= 5, `A still glass caused ${frames} frames`);
+    const effect = new Clutter.DesaturateEffect();
+    for (const situation of ['without effects', 'with an effect on the Shell']) {
+      for (const distance of [100, NEAR]) await scene.settle(window, distance);
+      let frames = 0;
+      const id = global.stage.connect('after-update', () => frames++);
+      await waitForTiming(1000, 'negative check that a still glass schedules no frames');
+      global.stage.disconnect(id);
+      // The Shell causes a few by itself, but restless glass would ask for one after the other.
+      expect(frames <= 5, `A still glass caused ${frames} frames ${situation}`);
+      Main.uiGroup.add_effect(effect);
+    }
+    Main.uiGroup.remove_effect(effect);
   });
 }
 
@@ -474,11 +550,14 @@ export async function run() {
     hasTheCornersOfItsShape,
     showsAWindowInTheFrameThatMovesIt,
     capturesOnlyWhenSomethingBehindItChanges,
+    ignoresDistantChangesOfALargeWindow,
     waitsUntilAWindowHasAPlace,
     followsTheOrderOfTheWindows,
     followsTheWallpaper,
     keepsItsImageWhenPartOfItIsRepainted,
     capturesOnceItIsVisible,
+    isBlurredInItsFirstFrame,
+    keepsItsColorWithoutACopy,
     followsItsShape,
     looksTheSameInScreenshots,
     copiesNothingWhileItsCloneIsPainted,

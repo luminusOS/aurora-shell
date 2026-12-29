@@ -5,14 +5,14 @@ import { getMaterialLook } from '~/theme/material/materialSpec.internal.ts';
 
 const round = (value: number) => Number(value.toFixed(3));
 
-test('the presets look like those of COSMIC, whatever the custom values are', () => {
+test('the presets do not depend on the custom values', () => {
   for (const custom of [
     { thickness: 0, opacity: 0 },
     { thickness: 13, opacity: 1 },
   ]) {
     const [frosty, glassy] = [getMaterialLook('frosty', custom), getMaterialLook('glassy', custom)];
     assert.deepEqual([frosty.radius, round(frosty.tintOpacity)], [49.4, 0.762]);
-    assert.deepEqual([glassy.radius, round(glassy.tintOpacity)], [43, 0.442]);
+    assert.deepEqual([glassy.radius, round(glassy.tintOpacity)], [43, 0.677]);
   }
 });
 

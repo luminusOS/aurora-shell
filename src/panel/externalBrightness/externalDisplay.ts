@@ -1,4 +1,4 @@
-import type Gio from 'gi://Gio';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import type Meta from 'gi://Meta';
@@ -40,6 +40,7 @@ export class ExternalDisplay extends GObject.Object {
   private readonly _scope = new LifecycleScope();
   private readonly _writeSpacing = createManagedTimeout(this._scope);
   private readonly _writes = new BrightnessWriteQueue();
+  private readonly _ownReadings = new Gio.Cancellable();
   private _isConfirmed = false;
   private _profile: CalibrationProfile = REPORTED_PROFILE;
   private _reportedMax = 0;
@@ -57,6 +58,7 @@ export class ExternalDisplay extends GObject.Object {
 
   destroy(): void {
     this._scope.dispose();
+    this._ownReadings.cancel();
   }
 
   get name(): string {
@@ -125,6 +127,8 @@ export class ExternalDisplay extends GObject.Object {
 
   async read(cancellable: Gio.Cancellable): Promise<void> {
     const raw = this._raw;
+    // A change made since the call is newer than its answer.
+    const isNews = () => raw === this._raw && !this._writes.busy;
     try {
       const { selector } = this._description;
       const { current, max } = await this._service.getBrightness(selector, cancellable);
@@ -132,12 +136,12 @@ export class ExternalDisplay extends GObject.Object {
         this._reportedMax = max;
         this.applyCalibration();
       }
-      // A change made since the call is newer than this answer.
-      if (raw === this._raw && !this._writes.busy) this._show(current);
+      if (isNews()) this._show(current);
     } catch (e) {
       if (cancellable.is_cancelled()) return;
 
       this._warn('Failed to read the brightness', e);
+      if (isNews()) this._syncValue();
     }
   }
 
@@ -189,7 +193,8 @@ export class ExternalDisplay extends GObject.Object {
     this._writeSpacing.schedule(WRITE_SPACING_MS, () => {
       const next = this._writes.finishWrite(succeeded);
       if (next !== null) void this._write(next);
-      else if (!succeeded) this._syncValue();
+      // The display may have changed all the same, or stopped at another brightness.
+      else if (!succeeded) void this.read(this._ownReadings);
     });
   }
 

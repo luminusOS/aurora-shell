@@ -3,7 +3,6 @@ import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
-import { isIOError } from '~/core/ioErrors.ts';
 import { logger } from '~/core/logger.ts';
 import { TrayImage } from '~/desktop/trayIcons/trayImage.ts';
 import { TrayMenu, type TrayMenuEntry } from '~/desktop/trayIcons/trayMenu.ts';
@@ -138,14 +137,17 @@ export class TrayIconItem extends St.Button {
     // By the time the application answers, this is no longer the current event.
     const triggerEvent = Clutter.get_current_event();
     this._menuRequest.cancel();
-    this._menuRequest = new Gio.Cancellable();
+    const request = new Gio.Cancellable();
+    this._menuRequest = request;
     try {
-      const entries = await this._item.getMenu(...this._getCenter(), this._menuRequest);
+      const entries = await this._item.getMenu(...this._getCenter(), request);
+      if (request.is_cancelled()) return;
+
       this._menu ||= new TrayMenu(this);
       this._menu.setEntries(entries);
       this._menu.open({ triggerEvent });
     } catch (e) {
-      if (isIOError(e, Gio.IOErrorEnum.CANCELLED)) return;
+      if (request.is_cancelled()) return;
 
       logger.warn(`No menu from ${this._item.id}: ${e}`, { prefix: 'AuroraTray' });
     }

@@ -31,16 +31,9 @@ export type ClipboardLog = {
   damaged: boolean;
 };
 
-const ADDED_FIELDS = [
-  'op',
-  'id',
-  'kind',
-  'text',
-  'timestamp',
-  'contentKey',
-  'mimeType',
-  'filePath',
-];
+const TEXT_FIELDS = ['id', 'text', 'contentKey'] as const;
+const IMAGE_FIELDS = [...TEXT_FIELDS, 'mimeType', 'filePath'] as const;
+const ADDED_FIELDS = ['op', 'kind', 'timestamp', ...IMAGE_FIELDS];
 
 /** Reads a log, which has one operation per line. */
 export function parseClipboardLog(source: string): ClipboardLog {
@@ -53,15 +46,13 @@ export function parseClipboardLog(source: string): ClipboardLog {
   for (const line of source.split('\n')) {
     if (!line) continue;
 
-    let operation: AddOperation | EntryOperation;
-    try {
-      operation = JSON.parse(line);
-    } catch {
+    operations++;
+    const operation = parseOperation(line);
+    if (!operation) {
       damaged = true;
       continue;
     }
 
-    operations++;
     if (operation.op === 'add') {
       const { op: _op, ...fields } = operation;
       entries.set(fields.id, { ...fields, pinned: false });
@@ -80,6 +71,21 @@ export function parseClipboardLog(source: string): ClipboardLog {
   }
 
   return { entries: [...entries.values()], nextId, operations, damaged };
+}
+
+/** Returns null for an operation that is cut or lacks something, which would fail later. */
+function parseOperation(line: string): AddOperation | EntryOperation | null {
+  let operation: any;
+  try {
+    operation = JSON.parse(line);
+  } catch {
+    return null;
+  }
+
+  if (operation?.op !== 'add') return operation;
+
+  const fields = { text: TEXT_FIELDS, image: IMAGE_FIELDS }[operation.kind as string];
+  return fields?.every((field) => typeof operation[field] === 'string') ? operation : null;
 }
 
 export function encodeAdd(entry: ClipboardEntry): string {

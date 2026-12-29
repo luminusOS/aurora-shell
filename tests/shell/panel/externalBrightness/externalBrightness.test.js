@@ -95,8 +95,9 @@ class FakeDdcutilService {
   calls = [];
   /** Services older than 1.0.14 have no ListDetected. */
   isOld = false;
-  holdsDetections = false;
-  _held = [];
+  /** What gets no answer until `release()`. */
+  _held = null;
+  _waiting = [];
   _ownerId = 0;
   _exported = Gio.DBusExportedObject.wrapJSObject(SERVICE_INFO, this);
 
@@ -121,9 +122,14 @@ class FakeDdcutilService {
     this._exported.unexport();
   }
 
-  releaseDetections() {
-    this.holdsDetections = false;
-    for (const answer of this._held.splice(0)) answer();
+  /** Keeps back the answers to `detection`, or to the reading of a display, such as `read 2`. */
+  hold(request) {
+    this._held = request;
+  }
+
+  release() {
+    this._held = null;
+    for (const answer of this._waiting.splice(0)) answer();
   }
 
   /** Tells that another client changed the brightness of a display. */
@@ -148,10 +154,13 @@ class FakeDdcutilService {
     else this._answerDetection(invocation);
   }
 
-  GetVcp(number, edid) {
+  GetVcpAsync([number, edid], invocation) {
     const display = this._find(number, edid);
-    this.calls.push(`read ${display.number}`);
-    return [display.brightness, display.max, '', display.isReadable ? 0 : -3005, 'No answer'];
+    const request = `read ${display.number}`;
+    this.calls.push(request);
+    const status = display.isReadable ? 0 : -3005;
+    const reply = [display.brightness, display.max, '', status, 'No answer'];
+    this._answer(request, invocation, new GLib.Variant('(qqsis)', reply));
   }
 
   SetVcpWithContext(number, edid, code, value) {
@@ -182,8 +191,12 @@ class FakeDdcutilService {
       0,
     ]);
     const reply = new GLib.Variant('(ia(iiisssqsu)is)', [displays.length, displays, 0, '']);
+    this._answer('detection', invocation, reply);
+  }
+
+  _answer(request, invocation, reply) {
     const answer = () => invocation.return_value(reply);
-    if (this.holdsDetections) this._held.push(answer);
+    if (request === this._held) this._waiting.push(answer);
     else answer();
   }
 }
@@ -394,8 +407,65 @@ async function waitsForTheEndOfADrag() {
   expectCalls(['write 30 to TEST-27'], 'After both drags');
 }
 
+/** Displays refuse some steps of a drag, or change on their own meanwhile. */
+async function endsWhereTheDragEnds() {
+  service.announceChange(matching, 90);
+  service.announceChange(other, 25);
+  await waitForTheBus();
+  expectLevels([0.9, 0.8, 0.9, 0.5], 'Before the drag');
+
+  const { slider } = getMaster();
+  slider.emit('drag-begin');
+  slider.value = 0.8;
+  service.calls = [];
+  service.hold('detection');
+  Main.layoutManager.emit('monitors-changed');
+  await waitForFrame(() => service.calls.includes('ListDetected'), 'the detection to start');
+  for (const level of [0.75, 0.7]) slider.value = level;
+  service.release();
+  await waitForRefresh();
+  slider.value = 0.6;
+  expectLevels([0.6, 0.5, 0.6, 0.2], 'After a drag that spans a detection');
+
+  service.announceChange(matching, 100);
+  await waitForTheBus();
+  slider.value = 0.5;
+  slider.emit('drag-end');
+  expectLevels([0.5, 0.4, 0.5, 0.1], 'After a drag that is newer than the other change');
+
+  service.announceChange(other, 50);
+  await waitForTheBus();
+  slider.value = 0.9;
+  expectLevels([0.9, 0.3, 0.4, 0.9], 'With a step after the drag');
+
+  slider.emit('drag-begin');
+  slider.value = 1;
+  slider.value = 0.8;
+  slider.emit('drag-end');
+  expectLevels([0.8, 0.8, 0.8, 0.8], 'After a drag that touches the end');
+}
+
+/** If only some of the external displays took a change, the difference between them would change. */
+async function waitsForEveryDisplay() {
+  service.hold('read 2');
+  Main.layoutManager.emit('monitors-changed');
+  await waitForFrame(() => service.calls.includes('read 2'), 'the last display to be read');
+  const { slider } = getMaster();
+  slider.emit('drag-begin');
+  slider.value = 0.7;
+  slider.emit('drag-end');
+  expectLevels([0.7, 0.7, 0.4, 0.2], 'After a drag before every display was read');
+  slider.value = 0.3;
+  expectLevels([0.4, 0.3, 0.4, 0.2], 'After a step below what the external displays have');
+
+  service.release();
+  await waitForRefresh();
+  slider.value = 0.3;
+  expectLevels([0.3, 0.2, 0.3, 0.1], 'After every display was read');
+}
+
 async function returnsToTheTruthWhileDetecting() {
-  service.holdsDetections = true;
+  service.hold('detection');
   announcements = 0;
   Main.layoutManager.emit('monitors-changed');
   const targets = await getTargets();
@@ -412,7 +482,7 @@ async function returnsToTheTruthWhileDetecting() {
 
   // The displays may be others by now, so this answer is worth nothing.
   Main.layoutManager.emit('monitors-changed');
-  service.releaseDetections();
+  service.release();
   await waitForTiming(200, 'negative check: nothing goes on with the first detection');
   expect(
     service.calls.every((call) => !call.startsWith('read')),
@@ -619,6 +689,8 @@ export async function run() {
         movesEveryDisplayAtOnce,
         movesOneDisplay,
         waitsForTheEndOfADrag,
+        endsWhereTheDragEnds,
+        waitsForEveryDisplay,
         returnsToTheTruthWhileDetecting,
         detectsNewMonitors,
         leavesBacklightsToGnome,

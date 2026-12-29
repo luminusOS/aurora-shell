@@ -47,6 +47,7 @@ export class DockHotArea extends St.Widget {
     private readonly _acceptsDrag: (source: unknown) => boolean,
   ) {
     super({ name: 'aurora-dock-hot-area', reactive: true });
+    scope.onDispose(() => this.destroy());
 
     this._dwell = createManagedTimeout(scope);
     this._dragDwell = createManagedTimeout(scope);

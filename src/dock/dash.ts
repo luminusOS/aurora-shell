@@ -52,6 +52,7 @@ export class AuroraDash extends Dash {
 
   constructor(scope: LifecycleScope, monitorIndex: number, options: DockOptions) {
     super();
+    scope.onDispose(() => this.destroy());
 
     const { position } = options;
     const vertical = isVerticalDock(position);
@@ -236,6 +237,8 @@ export class AuroraDash extends Dash {
       appIcon._dot.y_align = Clutter.ActorAlign.CENTER;
     }
 
+    // The Shell leaves it on the screen, or hidden for good.
+    appIcon.connect('destroy', () => appIcon._menu?.destroy());
     this._applications.installActivation(appIcon);
     this._windowPreviews?.attach(item);
     this._animateWhileVisible(item, app);

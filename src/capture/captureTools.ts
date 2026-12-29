@@ -7,8 +7,7 @@ export class CaptureTools extends Module {
   overlay!: CaptureOverlay;
 
   override enable(): void {
-    this.overlay = new CaptureOverlay(Main.screenshotUI, this.context.settings);
-    this.scope.onDispose(() => this.overlay.destroy());
+    this.overlay = new CaptureOverlay(this.scope, Main.screenshotUI, this.context.settings);
   }
 
   override disable(): void {

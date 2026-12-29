@@ -4,12 +4,13 @@ import GObject from 'gi://GObject';
 import St from 'gi://St';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
-import { ManagedTimeout } from '~/core/mainLoop.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { createManagedTimeout } from '~/core/mainLoop.ts';
 import type { SettingsManager } from '~/core/settings.ts';
 import { TrayIconItem, type TrayItem } from '~/desktop/trayIcons/trayIconItem.ts';
 import { TrayIconRow } from '~/desktop/trayIcons/trayIconRow.ts';
 import { gettext as _ } from '~/shared/i18n.ts';
+import { destroyPanelButton } from '~/shared/ui/panelButton.ts';
 import { SharedTooltip } from '~/shared/ui/sharedTooltip.ts';
 
 const TOGGLE_DURATION_MS = 600;
@@ -20,8 +21,7 @@ export class TrayContainer extends PanelMenu.Button {
     GObject.registerClass(this);
   }
 
-  private readonly _scope = new LifecycleScope();
-  private readonly _collapseTimeout = new ManagedTimeout(this._scope);
+  private readonly _collapseTimeout;
   private readonly _tooltip = new SharedTooltip('aurora-tray-tooltip');
   private readonly _icons = new Map<string, TrayIconItem>();
   private readonly _row = new TrayIconRow();
@@ -29,6 +29,7 @@ export class TrayContainer extends PanelMenu.Button {
   private readonly _chevron = new St.Button({
     child: this._arrow,
     style_class: 'aurora-tray-chevron',
+    accessible_name: _('Hidden Icons'),
     can_focus: true,
   });
   private readonly _scroll = new Clutter.ScrollController({
@@ -39,19 +40,28 @@ export class TrayContainer extends PanelMenu.Button {
   });
   private _expanded = false;
 
-  constructor(private readonly _settings: SettingsManager) {
+  constructor(
+    scope: LifecycleScope,
+    private readonly _settings: SettingsManager,
+  ) {
     super(0, _('Tray Icons'), true);
+    const box = new St.BoxLayout({ style_class: 'aurora-tray-container' });
+    box.add_child(this._chevron);
+    box.add_child(this._row);
+    this.add_child(box);
+    scope.onDispose(() => {
+      this._tooltip.destroy();
+      destroyPanelButton(this);
+    });
+    this._collapseTimeout = createManagedTimeout(scope);
     this.accessible_role = Atk.Role.TOOL_BAR;
     // The focus goes to what is inside, which also has highlights of its own.
     this.can_focus = false;
     this.track_hover = false;
 
+    this._chevron.add_accessible_state(Atk.StateType.EXPANDABLE);
     this._arrow.set_pivot_point(0.5, 0.5);
     this._arrow.rotation_angle_z = 180;
-    const box = new St.BoxLayout({ style_class: 'aurora-tray-container' });
-    box.add_child(this._chevron);
-    box.add_child(this._row);
-    this.add_child(box);
 
     this._chevron.connect('clicked', () => {
       this._collapseTimeout.clear();
@@ -71,12 +81,12 @@ export class TrayContainer extends PanelMenu.Button {
       this,
     );
 
-    this._scope.connect(_settings, 'changed::tray-icons-limit', syncCount);
+    scope.connect(_settings, 'changed::tray-icons-limit', syncCount);
     const syncImages = () => {
       for (const { image } of this._icons.values()) this._syncImage(image);
     };
-    this._scope.connect(_settings, 'changed::tray-icons-icon-size', syncImages);
-    this._scope.connect(_settings, 'changed::tray-icons-recolor-symbolic-pixmaps', syncImages);
+    scope.connect(_settings, 'changed::tray-icons-icon-size', syncImages);
+    scope.connect(_settings, 'changed::tray-icons-recolor-symbolic-pixmaps', syncImages);
     this._syncCount();
   }
 
@@ -100,10 +110,14 @@ export class TrayContainer extends PanelMenu.Button {
     return Clutter.EVENT_PROPAGATE;
   }
 
-  override destroy(): void {
-    this._scope.dispose();
-    this._tooltip.destroy();
-    super.destroy();
+  /** The Shell would choose by position, which means nothing for an icon that is scrolled away. */
+  override vfunc_navigate_focus(from: Clutter.Actor | null, direction: St.DirectionType): boolean {
+    const { LEFT, RIGHT, TAB_BACKWARD, TAB_FORWARD } = St.DirectionType;
+    if (direction !== LEFT && direction !== RIGHT)
+      return super.vfunc_navigate_focus(from, direction);
+
+    const start = this.text_direction === Clutter.TextDirection.RTL ? RIGHT : LEFT;
+    return super.vfunc_navigate_focus(from, direction === start ? TAB_BACKWARD : TAB_FORWARD);
   }
 
   private _addIcon(item: TrayItem): TrayIconItem {
@@ -135,6 +149,9 @@ export class TrayContainer extends PanelMenu.Button {
 
   private _setExpanded(expanded: boolean): void {
     this._expanded = expanded;
+    if (expanded) this._chevron.add_accessible_state(Atk.StateType.EXPANDED);
+    else this._chevron.remove_accessible_state(Atk.StateType.EXPANDED);
+
     const animation = {
       duration: TOGGLE_DURATION_MS,
       mode: Clutter.AnimationMode.EASE_OUT_CUBIC,

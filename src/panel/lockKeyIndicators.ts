@@ -4,13 +4,14 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import { Module } from '~/module.ts';
+import { destroyPanelButton } from '~/shared/ui/panelButton.ts';
 
 /** Tells in the panel which lock keys are on. */
 export class LockKeyIndicators extends Module {
   override enable(): void {
     const keymap = global.stage.context.get_backend().get_default_seat().get_keymap();
     const button = new PanelMenu.Button(0, 'Aurora Lock Key Indicators');
-    this.scope.onDispose(() => button.destroy());
+    this.scope.onDispose(() => destroyPanelButton(button));
     button.add_style_class_name('aurora-lock-key-indicators');
 
     const box = new St.BoxLayout({

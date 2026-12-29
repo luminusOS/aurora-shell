@@ -4,7 +4,7 @@ import type { ModuleManifest } from '~/module.ts';
 export const manifest: ModuleManifest = {
   key: 'calendar-reminders',
   settingsKey: 'module-calendar-reminders',
-  section: 'dock-panel',
+  section: 'top-bar',
   title: _('Calendar Reminders'),
   subtitle: _('Shows upcoming events next to the clock and notifies calendar reminders'),
   options: [

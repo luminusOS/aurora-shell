@@ -35,6 +35,7 @@ export class ClipboardLogFile {
   private _operations = 0;
   private _pending = '';
   private _outdated = false;
+  private _mustForget = false;
   private _writing = false;
   private _failures = 0;
 
@@ -78,6 +79,11 @@ export class ClipboardLogFile {
     this._write();
   }
 
+  /** Tells that the next write leaves something out, which may not stay on the disk. */
+  forget(): void {
+    this._mustForget = true;
+  }
+
   destroy(): void {
     this._scope.dispose();
   }
@@ -100,6 +106,7 @@ export class ClipboardLogFile {
         else await this._appendToFile(operations);
       }
       this._failures = 0;
+      this._mustForget = false;
     } catch (error) {
       this._outdated = true;
       this._retryLater(error);
@@ -125,38 +132,68 @@ export class ClipboardLogFile {
         this._file.append_to_async(Gio.FileCreateFlags.PRIVATE, WRITE_PRIORITY, null, callback),
       (result) => this._file.append_to_finish(result),
     );
-    const input = Gio.MemoryInputStream.new_from_bytes(new TextEncoder().encode(operations));
+    await writeAndClose(output, operations);
+  }
+
+  private async _replaceFile(): Promise<void> {
+    try {
+      await this._writeNewFile();
+    } catch (error) {
+      if (!this._mustForget) throw error;
+
+      // On a full disk, this also makes room for the entries that are left.
+      GLib.unlink(this._file.get_path()!);
+      await this._writeNewFile();
+    }
+  }
+
+  private async _writeNewFile(): Promise<void> {
+    const operations = encodeLog(this._entries.values());
+    this._operations = operations.length;
+    this._outdated = false;
+
+    const output = await callAsync(
+      (callback) =>
+        this._file.replace_async(
+          null,
+          false,
+          Gio.FileCreateFlags.PRIVATE,
+          WRITE_PRIORITY,
+          null,
+          callback,
+        ),
+      (result) => this._file.replace_finish(result),
+    );
+    await writeAndClose(output, operations.join(''));
+  }
+}
+
+async function writeAndClose(output: Gio.FileOutputStream, operations: string): Promise<void> {
+  const close = (cancellable: Gio.Cancellable | null) =>
+    callAsync(
+      (callback) => output.close_async(WRITE_PRIORITY, cancellable, callback),
+      (result) => output.close_finish(result),
+    );
+
+  const input = Gio.MemoryInputStream.new_from_bytes(new TextEncoder().encode(operations));
+  try {
     await callAsync(
       (callback) =>
         output.splice_async(
           input,
-          Gio.OutputStreamSpliceFlags.CLOSE_SOURCE | Gio.OutputStreamSpliceFlags.CLOSE_TARGET,
+          Gio.OutputStreamSpliceFlags.CLOSE_SOURCE,
           WRITE_PRIORITY,
           null,
           callback,
         ),
       (result) => output.splice_finish(result),
     );
+  } catch (error) {
+    // Any other way to close it would replace the file with the part that fits on a full disk.
+    const cancelled = new Gio.Cancellable();
+    cancelled.cancel();
+    await close(cancelled).catch(() => {});
+    throw error;
   }
-
-  private async _replaceFile(): Promise<void> {
-    const operations = encodeLog(this._entries.values());
-    this._operations = operations.length;
-    this._outdated = false;
-
-    // GIO never finishes writing empty contents.
-    const contents = new TextEncoder().encode(operations.join('') || '\n');
-    await callAsync(
-      (callback) =>
-        this._file.replace_contents_bytes_async(
-          contents,
-          null,
-          false,
-          Gio.FileCreateFlags.PRIVATE,
-          null,
-          callback,
-        ),
-      (result) => this._file.replace_contents_finish(result),
-    );
-  }
+  await close(null);
 }

@@ -10,9 +10,11 @@ import {
   runClipboardScenarios,
 } from '../support/clipboard.js';
 import {
+  changeSettings,
   EXTENSION_UUID,
   waitForCondition,
   waitForExtension,
+  waitForFrame,
   waitForTiming,
 } from '../support/testUtils.js';
 
@@ -41,6 +43,36 @@ function readLog() {
   return new globalThis.TextDecoder().decode(contents);
 }
 
+function damageLog() {
+  const output = folder.get_child('clipboard-history.log').append_to(0, null);
+  output.write('{"op":"add","id":"2","kind":"te', null);
+  output.close(null);
+}
+
+/** Runs something on a full disk, which has room for a new log only after the current one goes. */
+async function onFullDisk(callback) {
+  const log = folder.get_child('clipboard-history.log');
+  const before = readLog();
+  const failOnFullDisk = (finish) =>
+    function (result) {
+      const value = finish.call(this, result);
+      if (log.query_exists(null) && readLog() === before)
+        throw new Error('No space left on device');
+      return value;
+    };
+
+  const { append_to_finish: finishAppend } = Gio.File.prototype;
+  const { splice_finish: finishSplice } = Gio.OutputStream.prototype;
+  Gio.File.prototype.append_to_finish = failOnFullDisk(finishAppend);
+  Gio.OutputStream.prototype.splice_finish = failOnFullDisk(finishSplice);
+  try {
+    await callback();
+  } finally {
+    Gio.File.prototype.append_to_finish = finishAppend;
+    Gio.OutputStream.prototype.splice_finish = finishSplice;
+  }
+}
+
 function listImageFiles() {
   const children = folder
     .get_child('clipboard-media')
@@ -61,6 +93,33 @@ async function historyComesBack() {
 
   store.addText('new');
   store = await expectSaved(store, ['pinned', 'new', 'moved', 'unpinned', 'last'], 'A new text');
+  store.destroy();
+}
+
+async function onlyTheUserCanReadIt() {
+  const mode = 'unix::mode';
+  const expectPrivate = (file, permissions) => {
+    const found = file.query_info(mode, 0, null).get_attribute_uint32(mode) & 0o777;
+    if (found !== permissions) throw new Error(`${file.get_path()} has mode ${found.toString(8)}`);
+  };
+  folder.delete(null);
+  const [log, images] = ['clipboard-history.log', 'clipboard-media'].map((name) =>
+    folder.get_child(name),
+  );
+  let store = await openStore();
+  store.addText('text');
+  store = await expectSaved(store, ['text'], 'Creating the log');
+  expectPrivate(folder, 0o700);
+  expectPrivate(log, 0o600);
+
+  log.delete(null);
+  store.clear();
+  const image = new GLib.Bytes(createImage(0x111111ff));
+  await store.addImage('image/png', image, new Gio.Cancellable());
+  store = await expectSaved(store, ['Image'], 'Replacing the log');
+  expectPrivate(log, 0o600);
+  expectPrivate(images, 0o700);
+  for (const name of listImageFiles()) expectPrivate(images.get_child(name), 0o600);
   store.destroy();
 }
 
@@ -91,7 +150,7 @@ async function changesDuringWritesAreSavedOnce() {
   store.clear();
   store.addText('third');
 
-  const replacing = holdMethod(Gio.File.prototype, 'replace_contents_bytes_async');
+  const replacing = holdMethod(Gio.File.prototype, 'replace_async');
   appending.release();
   await replacing.started;
   store.addText('fourth');
@@ -144,13 +203,48 @@ async function failedWritesAreTriedAgain() {
   store.destroy();
 }
 
+async function fullDiskKeepsTheOldLog() {
+  let store = await openStore();
+  store.addText('saved');
+  store = await expectSaved(store, ['saved'], 'Reopening');
+  store.destroy();
+  damageLog();
+  const before = readLog();
+
+  await onFullDisk(async () => {
+    store = await openStore();
+    await waitForFrame(() => store._log._retry.active, 'the write that fails');
+  });
+  if (readLog() !== before) throw new Error('A write that failed replaced the log');
+  store.destroy();
+}
+
+async function removedTextsLeaveAFullDisk() {
+  let store = await openStore();
+  store.addText('pinned');
+  store.togglePin(store.search('')[0]);
+  for (const text of ['cleared', 'removed']) store.addText(text);
+  store = await expectSaved(store, ['pinned', 'removed', 'cleared'], 'Reopening');
+
+  await onFullDisk(async () => {
+    const { _retry: retry } = store._log;
+    store.remove(store.search('')[1]);
+    await waitForFrame(() => retry.active, 'the write that fails');
+    await waitForFrame(() => !retry.active, 'the next try');
+    store = await expectSaved(store, ['pinned', 'cleared'], 'Removing a text on a full disk');
+  });
+  await onFullDisk(async () => {
+    store.clear();
+    store = await expectSaved(store, ['pinned'], 'Clearing the history on a full disk');
+  });
+  store.destroy();
+}
+
 async function damagedLogLosesOnlyWhatIsDamaged() {
   let store = await openStore();
   store.addText('first');
   store = await expectSaved(store, ['first'], 'Reopening');
-  const output = folder.get_child('clipboard-history.log').append_to(0, null);
-  output.write('{"op":"add","id":"2","kind":"te', null);
-  output.close(null);
+  damageLog();
 
   store = await expectSaved(store, ['first'], 'An interrupted write');
   store.addText('second');
@@ -177,10 +271,11 @@ async function longLogIsWrittenAgain() {
 
 async function imagesAndTheirFilesStayTogether() {
   let store = await openStore();
-  for (const color of [0x111111ff, 0x222222ff])
+  for (const color of [0x111111ff, 0x222222ff, 0x333333ff])
     await store.addImage('image/png', new GLib.Bytes(createImage(color)), new Gio.Cancellable());
-  const [lost, kept] = store.search('');
+  const [lost, cut, kept] = store.search('');
   Gio.File.new_for_path(lost.filePath).delete(null);
+  Gio.File.new_for_path(cut.filePath).replace_contents('cut', null, false, 0, null);
   const name = GLib.path_get_basename(kept.filePath);
   const thumbnail = name.replace('.png', '.thumb.png');
 
@@ -188,7 +283,7 @@ async function imagesAndTheirFilesStayTogether() {
   for (const orphan of [`7.${uuid}.png`, `7.${uuid}.thumb.png`, `1.png.${uuid}.tmp`, 'other.tmp'])
     folder.get_child('clipboard-media').get_child(orphan).create(0, null).close(null);
 
-  store = await expectSaved(store, ['Image'], 'A lost image');
+  store = await expectSaved(store, ['Image'], 'A lost image and an incomplete one');
   if (store.search('')[0].filePath !== kept.filePath) throw new Error('The wrong image came back');
   const files = listImageFiles().join();
   if (files !== [name, thumbnail, 'other.tmp'].sort().join())
@@ -196,6 +291,19 @@ async function imagesAndTheirFilesStayTogether() {
   store = await expectSaved(store, ['Image'], 'Reopening after that');
   if (readLog().includes(lost.filePath)) throw new Error('The lost image is still in the log');
   store.destroy();
+}
+
+async function nothingIsTriedWithoutTheModule() {
+  const { _log: log } = getClipboardManager().store;
+  const { _retry: retry } = log;
+  log._file = Gio.File.new_for_path('/dev/null/no-folder/log');
+  log.rewrite();
+  await waitForFrame(() => retry.active, 'the write that fails');
+
+  changeSettings({ 'module-clipboard-history': false });
+  const { active } = retry;
+  changeSettings({ 'module-clipboard-history': true });
+  if (active) throw new Error('The next try stays after the module');
 }
 
 async function inNewFolder(scenario) {
@@ -212,12 +320,16 @@ export async function run() {
   await runClipboardScenarios(
     [
       historyComesBack,
+      onlyTheUserCanReadIt,
       clearedTextsLeaveTheDisk,
       changesDuringWritesAreSavedOnce,
       failedWritesAreTriedAgain,
+      fullDiskKeepsTheOldLog,
+      removedTextsLeaveAFullDisk,
       damagedLogLosesOnlyWhatIsDamaged,
       longLogIsWrittenAgain,
       imagesAndTheirFilesStayTogether,
+      nothingIsTriedWithoutTheModule,
     ],
     inNewFolder,
   );

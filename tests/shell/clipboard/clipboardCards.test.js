@@ -21,6 +21,7 @@ import {
 
 const WORDS = 'These words take some of the space that a card has. ';
 const CODE = 'const value = compute(); // note';
+const HEBREW = 'מילים מימין לשמאל ';
 
 function findAll(actor, styleClass) {
   const matches = actor instanceof St.Widget && actor.has_style_class_name(styleClass);
@@ -80,7 +81,14 @@ async function textsAreShownInOneParagraph() {
 async function buttonsFloatOverTheContent() {
   copyImage(createImage(0x3366ccff));
   await waitForEntry('Image');
-  const texts = ['short', WORDS.repeat(10), `${CODE}\n${CODE}`, 'https://example.com/'];
+  const texts = [
+    'short',
+    WORDS.repeat(10),
+    HEBREW,
+    HEBREW.repeat(10),
+    `${CODE}\n${CODE}`,
+    'https://example.com/',
+  ];
   const cards = await openCards(...texts);
   cards.push(getCard('Image'));
   const { _list: list } = getClipboardManager().panel;
@@ -96,11 +104,13 @@ async function buttonsFloatOverTheContent() {
     await select(card);
     expect(card.height === height, `The height of "${text}" goes from ${height} to ${card.height}`);
 
+    // They cover the end of the text, which is on the left in some languages.
     const inset = kind === 'image' ? 6 : 0;
-    const { right, top } = getGaps(card, card._buttons);
+    const { left, right, top } = getGaps(card, card._buttons);
+    const side = text.startsWith(HEBREW.trim()) ? left : right;
     expect(
-      right === inset && top === inset,
-      `The buttons of "${text}" are ${right},${top} px from its corner`,
+      side === inset && top === inset,
+      `The buttons of "${text}" are ${side},${top} px from its corner`,
     );
     const [, , ...needed] = card._buttons.get_preferred_size();
     const used = card._buttons.get_size().map((length) => length + 2 * inset);
@@ -110,6 +120,18 @@ async function buttonsFloatOverTheContent() {
       expect(gaps.left === 0 && gaps.right === 0, `"${text}" is not as wide as its card`);
     }
   }
+}
+
+async function textsStartAwayFromTheButtons() {
+  const cards = await openCards('short', HEBREW);
+  await waitForLayout();
+  const [english, hebrew] = cards.map((card) => {
+    const { clutter_text: label } = findAll(card, 'aurora-clipboard-item-label')[0];
+    const { x, width } = label.get_layout().get_pixel_extents()[1];
+    return [x, label.width - x - width];
+  });
+  expect(english[0] === 0 && english[1] > 0, `"short" has ${english} px around it`);
+  expect(hebrew[1] === 0 && hebrew[0] > 0, `Hebrew has ${hebrew} px around it`);
 }
 
 async function codeShowsItsFirstLines() {
@@ -168,6 +190,18 @@ async function linksShowTheirPreviews() {
   expect(width === 56 && height === 56, `The thumbnail has ${width}x${height} px`);
 }
 
+async function buttonsLeaveTheStartOfATitle() {
+  const { store } = getClipboardManager();
+  const text = 'https://example.com/';
+  const panel = await openPanel(text);
+  store.setPreview(await waitForEntry(text), { title: HEBREW, description: '' });
+  const card = getCard(text);
+  panel._list.select(card);
+  await waitForLayout();
+  const { left } = getGaps(card, card._buttons);
+  expect(left === 0, `The buttons are ${left} px away from the end of a title in Hebrew`);
+}
+
 async function imagesFillTheirCards() {
   copyImage(createImage(0x3366ccff));
   const { filePath } = await waitForEntry('Image');
@@ -175,6 +209,7 @@ async function imagesFillTheirCards() {
   const isMissing = (card) => findAll(card, 'aurora-clipboard-image-missing').length > 0;
 
   const panel = await openPanel();
+  expect(getCard('Image').accessible_name === 'Image', 'The image has no name');
   const { style } = getCard('Image');
   expect(style.includes(thumbnail.get_uri()), `The style of an image is "${style}"`);
   expect(!isMissing(getCard('Image')), 'An image is shown as missing');
@@ -183,6 +218,28 @@ async function imagesFillTheirCards() {
   panel._store.emit('changed');
   expect(!getCard('Image').style, 'The style of an image has a file that does not exist');
   expect(isMissing(getCard('Image')), 'A missing image is not shown as such');
+}
+
+/** A screen reader has nothing else to say about them. */
+async function cardsAndButtonsHaveNames() {
+  const link = 'https://example.com/';
+  await openPanel('  text\n', WORDS.repeat(10), link);
+  const { store } = getClipboardManager();
+  store.setPreview(await waitForEntry(link), { title: 'Title', description: '' });
+  store.togglePin(await waitForEntry(link));
+
+  const names = ['  text\n', WORDS.repeat(10), link].map((text) => getCard(text).accessible_name);
+  expect(names[0] === 'text' && names[2] === 'Title', `The cards are called ${names}`);
+  expect(WORDS.repeat(5).startsWith(names[1]), `The name of a long text is "${names[1]}"`);
+  for (const [text, expected] of [
+    ['  text\n', 'Pin,Delete,More Options'],
+    [link, 'Unpin,Delete,More Options'],
+  ]) {
+    const buttons = getCard(text)
+      ._buttons.get_children()
+      .map((button) => button.accessible_name);
+    expect(buttons.join() === expected, `The buttons are called ${buttons}`);
+  }
 }
 
 async function pinnedCardsKeepTheirPin() {
@@ -219,9 +276,12 @@ export async function run() {
     textsGrowUntilTheyAreCut,
     textsAreShownInOneParagraph,
     buttonsFloatOverTheContent,
+    textsStartAwayFromTheButtons,
     codeShowsItsFirstLines,
     linksShowTheirPreviews,
+    buttonsLeaveTheStartOfATitle,
     imagesFillTheirCards,
+    cardsAndButtonsHaveNames,
     pinnedCardsKeepTheirPin,
     emptyHistoryExplainsItself,
   ]);

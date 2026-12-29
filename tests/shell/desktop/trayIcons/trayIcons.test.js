@@ -97,11 +97,13 @@ async function menuShowsWhatTheApplicationSays(input) {
     { id: 2, label: 'Hidden', visible: false },
     { id: 3, type: 'separator' },
     { id: 4, label: 'More', children: [{ id: 5, label: 'Nested', enabled: false }] },
+    // Not what the specification asks for.
+    { id: 6, label: 7 },
   ];
   const { client, icon } = await addApplication({ menu });
   const items = await openMenu(input, icon);
   expect(
-    items.map((item) => item.label.text).join() === 'Open,,More',
+    items.map((item) => item.label.text).join() === 'Open,,More,7',
     `The menu has ${items.map((item) => item.label.text)}`,
   );
   const [nested] = items[2].menu._getMenuItems();
@@ -111,7 +113,7 @@ async function menuShowsWhatTheApplicationSays(input) {
   await input.click(items[0]);
   expectCalls(await client.waitForCalls(1), ['Event 1 clicked']);
 
-  client.menu = [{ id: 6, label: 'New' }];
+  client.menu = [{ id: 8, label: 'New' }];
   const [item, ...others] = await openMenu(input, icon);
   expect(item.label.text === 'New' && others.length === 0, 'The menu still has its old entries');
   client.exit();
@@ -190,6 +192,8 @@ function isWatcherRunning() {
 async function nothingIsLeftWithoutTheModule(input) {
   const { icon } = await addApplication({ menu: [{ id: 1, label: 'Entry' }] });
   await openMenu(input, icon);
+  const { icon: iconWithoutMenu } = await addApplication();
+  iconWithoutMenu.emit('popup-menu');
   await setTrayEnabled(false);
   expect(!getTray(), 'The tray is still in the panel');
   expect(!isWatcherRunning(), 'Applications still find a tray');

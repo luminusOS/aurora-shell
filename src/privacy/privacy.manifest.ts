@@ -4,7 +4,7 @@ import type { ModuleManifest } from '~/module.ts';
 export const manifest: ModuleManifest = {
   key: 'privacy',
   settingsKey: 'module-privacy',
-  section: 'privacy-clipboard',
+  section: 'privacy',
   title: _('Privacy'),
   subtitle: _('Screen sharing privacy features'),
   options: [

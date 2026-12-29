@@ -15,6 +15,7 @@ import {
   waitForFrame,
   waitForLayout,
 } from './testUtils.js';
+import { readFrame, readView } from './viewPixels.js';
 
 const GLASS_EVERYWHERE = {
   'module-theme-changer': false,
@@ -116,6 +117,45 @@ export function findAllGlass(root = global.stage) {
   return [...children.filter(isGlass), ...children.flatMap((child) => findAllGlass(child))];
 }
 
+/** Reads many points of the shapes that a monitor shows. */
+function readShapes({ layout }, shapes, pixel) {
+  return shapes.flatMap((shape) => {
+    const extents = shape.get_transformed_extents();
+    const [x, y] = [extents.get_x(), extents.get_y()];
+    const [width, height] = [extents.get_width(), extents.get_height()];
+    if (x < layout.x || x >= layout.x + layout.width) return [];
+    return [0.1, 0.3, 0.5, 0.7, 0.9].flatMap((column) =>
+      [0.1, 0.5, 0.9].map((row) => pixel(x + column * width, y + row * height)[1]),
+    );
+  });
+}
+
+/** Waits for a few frames in which nothing is painted, which restless glass would prevent. */
+export async function waitForRest(situation) {
+  let quietFrames = 0;
+  const id = global.stage.connect('paint-view', () => (quietFrames = -1));
+  try {
+    await waitForFrame(() => ++quietFrames >= 10, `the Shell to rest ${situation}`);
+  } finally {
+    global.stage.disconnect(id);
+  }
+}
+
+/** Fails if a new copy would change what the glass of these surfaces shows once the Shell rests. */
+export async function expectFreshGlass(surfaces, situation) {
+  await waitForRest(situation);
+  const shapes = surfaces.map(({ shape }) => shape);
+  for (const view of global.stage.peek_stage_views()) {
+    const shown = readShapes(view, shapes, await readView(view));
+    const { pixel } = await readFrame(view, () => {
+      for (const { target } of surfaces) findGlass(target)._request.invalidate();
+    });
+    const fresh = readShapes(view, shapes, pixel);
+    const isFresh = shown.every((level, index) => Math.abs(level - fresh[index]) <= 1);
+    expect(isFresh, `The glass shows ${shown} instead of ${fresh} ${situation}`);
+  }
+}
+
 /** The background of the dock of a monitor, and the actor that its glass is below. */
 export function getDockShape(monitorIndex) {
   const { container, dash, visibility } = getDock(monitorIndex);
@@ -134,7 +174,8 @@ export async function followUntil(evaluate, description, target, shape = target)
     const glass = findGlass(target);
     if (!shape.mapped) {
       expect(!glass?.mapped, `The glass stays alone while waiting for ${description}`);
-      expect(!glass?._capture, 'The hidden glass keeps its textures');
+      const isEmpty = !glass || (!glass._capture && !glass._pipelines.image.get_layer_texture(0));
+      expect(isEmpty, 'The hidden glass keeps its textures');
       return evaluate(null);
     }
     expect(glass?.mapped, `There is no glass while waiting for ${description}`);

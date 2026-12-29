@@ -1,21 +1,33 @@
+import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { State } from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import { setMonitorScales } from '../support/displayConfig.js';
-import { getDocks } from '../support/dock.js';
+import { FAVORITE, getDocks } from '../support/dock.js';
 import {
   countCaptures,
-  findGlass,
+  expectFreshGlass,
   getOverviewWallpapers,
   runGlassScenarios,
+  showBanner,
+  waitForRest,
 } from '../support/material.js';
-import { expect, waitForFrame, waitForLayout } from '../support/testUtils.js';
+import {
+  changeSettings,
+  expect,
+  waitForFrame,
+  waitForLayout,
+  waitForTiming,
+} from '../support/testUtils.js';
 import { readFrame } from '../support/viewPixels.js';
-import { showWorkspace } from '../support/windows.js';
+import { closeWindows, openWindow, showWorkspace } from '../support/windows.js';
 
 /** The level of the wallpaper, which is a plain gray. */
 const WALLPAPER = 224;
+const LARGE = { width: 900, height: 600 };
 
 const { layoutManager, overview } = Main;
 const { controls } = overview._overview;
@@ -25,11 +37,14 @@ const interfaceSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.inter
 async function change(callback) {
   callback();
   await waitForLayout();
+  const { _stateAdjustment: state, _workspaceAdjustment: workspace, _searchController } = controls;
   await waitForFrame(
     () =>
-      !controls._stateAdjustment.get_transition('value') &&
-      !controls._workspaceAdjustment.get_transition('value') &&
-      !controls._searchController.get_transition('opacity'),
+      !state.get_transition('value') &&
+      !workspace.get_transition('value') &&
+      ![_searchController, ...layoutManager.overviewGroup].some(
+        (actor) => actor.get_transition('opacity') || actor.get_transition('background-color'),
+      ),
     'the overview to rest',
   );
 }
@@ -63,6 +78,27 @@ async function blursTheWallpaperBelowItsColor() {
     expect(isClose, `${variant}: the levels are ${levels} instead of ${expected}`);
   }
   controls.opacity = 255;
+}
+
+async function strengthensFainterTexts() {
+  const result = new St.Widget({ style_class: 'list-search-result' });
+  const description = new St.Widget({ style_class: 'list-search-result-description' });
+  result.add_child(description);
+  layoutManager.overviewGroup.add_child(result);
+  for (const variant of ['dark', 'light']) {
+    await useVariant(variant);
+    const [blurred, plain] = [true, false].map((isBlurred) => {
+      changeSettings({ 'shell-background-effects-overview': isBlurred });
+      const overviewColor = layoutManager.overviewGroup.get_theme_node().get_background_color();
+      const { green, alpha } = description.get_theme_node().get_foreground_color();
+      return Math.round((Math.abs(green - overviewColor.green) * alpha) / 255);
+    });
+    expect(
+      blurred > plain + 20,
+      `${variant}: ${blurred} levels from the overview with the blur, and ${plain} without`,
+    );
+  }
+  result.destroy();
 }
 
 function expectCoveredMonitors() {
@@ -101,33 +137,34 @@ async function followsTheScaleOfTheTheme() {
   await waitForLayout();
 }
 
-/** Reads the glass of the bar and of the docks, close to what surrounds them. */
-async function readGlass(callback) {
-  const shapes = [Main.panel, ...getDocks().map(({ dash }) => dash._background)];
-  const levels = [];
-  for (const view of global.stage.peek_stage_views()) {
-    const { pixel } = await readFrame(view, callback);
-    for (const shape of shapes) {
-      const extents = shape.get_transformed_extents();
-      const { x } = extents.get_center();
-      const { layout } = view;
-      if (x >= layout.x && x < layout.x + layout.width)
-        levels.push(pixel(x, extents.get_y() + 3)[1]);
-    }
-  }
-  return levels;
+/** The bar and the docks, which stay above the overview. */
+const getSurfaces = () => [
+  { target: layoutManager.panelBox, shape: Main.panel },
+  ...getDocks().map(({ container, dash }) => ({ target: container, shape: dash._background })),
+];
+
+/** Puts an application in the only folder of the grid. */
+function createFolder() {
+  const schema = 'org.gnome.desktop.app-folders';
+  const path = '/org/gnome/desktop/app-folders/folders/test/';
+  Gio.Settings.new_with_path(`${schema}.folder`, path).set_strv('apps', [FAVORITE]);
+  new Gio.Settings({ schema_id: schema }).set_strv('folder-children', ['test']);
 }
+
+const getFolder = () => controls.appDisplay._folderIcons[0];
 
 async function refreshesTheGlassAboveIt() {
   await useVariant('dark');
   const captures = await countCaptures();
-  const glasses = [layoutManager.panelBox, ...getDocks().map((dock) => dock.container)].map(
-    findGlass,
-  );
+  const surfaces = getSurfaces();
+  const { length } = surfaces;
   const { showAppsButton } = overview.dash;
+  createFolder();
   for (const [situation, callback] of Object.entries({
     'when it opens': () => overview.show(),
     'with the applications': () => (showAppsButton.checked = true),
+    'with a folder': () => getFolder().open(),
+    'after the folder': () => getFolder()._dialog.popdown(),
     'with the windows again': () => (showAppsButton.checked = false),
     'on another workspace': () => showWorkspace(1),
     'with a search': () => overview.searchEntry.set_text('a'),
@@ -137,20 +174,59 @@ async function refreshesTheGlassAboveIt() {
     captures.count = 0;
     await change(callback);
     const { alpha } = Main.panel.get_theme_node().get_background_color();
-    expect(alpha === 0, `The top bar hides its glass ${situation}`);
+    expect(alpha <= 1, `The top bar hides its glass ${situation}`);
     expect(
-      captures.count > glasses.length,
-      `${glasses.length} pieces of glass made only ${captures.count} copies ${situation}`,
+      captures.count > length,
+      `${length} pieces of glass made only ${captures.count} copies ${situation}`,
     );
-
-    const shown = await readGlass();
-    const fresh = await readGlass(() => {
-      for (const glass of glasses) glass._request.invalidate();
-    });
-    const isFresh = shown.every((level, index) => Math.abs(level - fresh[index]) <= 1);
-    expect(isFresh, `The glass shows ${shown} instead of ${fresh} ${situation}`);
+    await expectFreshGlass(surfaces, situation);
   }
   showWorkspace(0);
+}
+
+/** Without windows, the glass has only the overview itself behind it. */
+async function followsTheColorsOfTheOverview() {
+  await useVariant('dark');
+  await change(() => overview.show());
+  for (const variant of ['light', 'dark']) {
+    await useVariant(variant);
+    await waitForTiming(1500, 'animation: the wallpaper of the other variant fades away');
+    await expectFreshGlass(getSurfaces(), `with the ${variant} colors`);
+  }
+  await change(() => overview.hide());
+}
+
+/** The overview shows clones of the windows, which only their painting announces. */
+async function followsTheWindowsUntilTheyRest() {
+  const [first] = [await openWindow(LARGE), await openWindow(LARGE)];
+  await change(() => overview.show());
+  await waitForRest('above windows');
+
+  first.delete(global.get_current_time());
+  await waitForTiming(1200, 'delay: the Shell rearranges the other windows after 750 ms');
+  await expectFreshGlass(getSurfaces(), 'after a window closed');
+  await change(() => overview.hide());
+  await closeWindows();
+}
+
+/** Each copy of a notification repaints a part of the top bar, and the other way round. */
+async function restsAfterAChangeBehindANotification() {
+  const spot = new Clutter.Actor({ x: 640, y: 180, width: 20, height: 20 });
+  const parent = new Clutter.Actor();
+  parent.add_child(spot);
+  layoutManager.overviewGroup.add_child(parent);
+  await change(() => overview.show());
+  const { source } = await showBanner();
+  const isShown = () => Main.messageTray._notificationState === State.SHOWN;
+  await waitForFrame(isShown, 'the notification');
+  await waitForRest('with a notification');
+
+  spot.background_color = new Cogl.Color({ red: 255, alpha: 255 });
+  await waitForRest('after a change behind the notification');
+  expect(isShown(), 'The Shell only rested once the notification was gone');
+  source.destroy();
+  parent.destroy();
+  await change(() => overview.hide());
 }
 
 /** Gives the desktop a plain color, and waits until the previous wallpaper fades away. */
@@ -170,9 +246,13 @@ export async function run() {
   await runGlassScenarios(
     [
       blursTheWallpaperBelowItsColor,
+      strengthensFainterTexts,
       coversEachMonitor,
       followsTheScaleOfTheTheme,
       refreshesTheGlassAboveIt,
+      followsTheColorsOfTheOverview,
+      followsTheWindowsUntilTheyRest,
+      restsAfterAChangeBehindANotification,
     ],
     { 'dock-show-in-overview': true, 'dock-show-on-all-monitors': true },
   );

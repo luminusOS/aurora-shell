@@ -6,9 +6,9 @@ import Meta from 'gi://Meta';
 import type { ClipboardEntry } from '~/clipboard/clipboardLog.ts';
 import type { ClipboardStore } from '~/clipboard/clipboardStore.ts';
 import { callAsync } from '~/core/callAsync.ts';
-import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { logger } from '~/core/logger.ts';
-import { ManagedTimeout } from '~/core/mainLoop.ts';
+import { createManagedTimeout } from '~/core/mainLoop.ts';
 
 const LOG_PREFIX = 'ClipboardMonitor';
 const CLIPBOARD = Meta.SelectionType.SELECTION_CLIPBOARD;
@@ -38,8 +38,7 @@ type Capture = {
 
 /** Saves what is copied, in order, and puts saved entries back on the clipboard. */
 export class ClipboardMonitor {
-  private readonly _scope = new LifecycleScope();
-  private readonly _deadline = new ManagedTimeout(this._scope);
+  private readonly _deadline;
   private readonly _selection = global.display.get_selection();
   /** What is being read or saved. A cancelled capture takes up room until it stops. */
   private readonly _captures = new Set<Capture>();
@@ -53,10 +52,17 @@ export class ClipboardMonitor {
 
   /** Copies are read right away, but saved only after the store is loaded. */
   constructor(
+    scope: LifecycleScope,
     private readonly _store: ClipboardStore,
     loading: Promise<void>,
   ) {
+    this._deadline = createManagedTimeout(scope);
     this._saved = loading;
+    scope.onDispose(() => {
+      this._selection.disconnectObject(this);
+      this._restoring.cancel();
+      this.discardPendingCaptures();
+    });
     this._selection.connectObject(
       'owner-changed',
       (_selection: Meta.Selection, type: number, owner: Meta.SelectionSource | null) => {
@@ -69,13 +75,6 @@ export class ClipboardMonitor {
       GObject.ConnectFlags.AFTER,
       this,
     );
-    this._scope.onDispose(() => this._selection.disconnectObject(this));
-  }
-
-  destroy(): void {
-    this._scope.dispose();
-    this._restoring.cancel();
-    this.discardPendingCaptures();
   }
 
   get paused(): boolean {

@@ -2,10 +2,12 @@ import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import GObject from 'gi://GObject';
 import Graphene from 'gi://Graphene';
+import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
 import { LifecycleScope } from '~/core/lifecycleScope.ts';
+import { logger } from '~/core/logger.ts';
 import {
   BlurredCopy,
   createGlassNode,
@@ -14,7 +16,7 @@ import {
 } from '~/theme/material/materialBackdropPaint.internal.ts';
 import { MaterialCaptureRequest } from '~/theme/material/materialCaptureRequest.internal.ts';
 import type { MaterialLook } from '~/theme/material/materialSpec.internal.ts';
-import { MaterialWindowSources } from '~/theme/material/materialWindowSources.internal.ts';
+import { MaterialSources } from '~/theme/material/materialSources.internal.ts';
 
 /** Makes the background of the shape transparent, but keeps its color for the tint. */
 const GLASS_CLASS = 'aurora-glass';
@@ -75,7 +77,7 @@ export class MaterialBackdrop extends Clutter.Actor {
   private _look: MaterialLook | null = null;
   private _capture: Capture | null = null;
   private _request: MaterialCaptureRequest | null = null;
-  private _sources: MaterialWindowSources | null = null;
+  private _sources: MaterialSources | null = null;
   private _mapping: LifecycleScope | null = null;
   private readonly _pipelines: GlassPipelines;
 
@@ -121,16 +123,14 @@ export class MaterialBackdrop extends Clutter.Actor {
     }
     mapping.connect(this, 'stage-views-changed', () => this._follow());
 
-    if (!this._look?.radius) return;
-
-    const request = new MaterialCaptureRequest();
-    const sources = new MaterialWindowSources(() => request.invalidate());
-    this._request = request;
-    this._sources = sources;
-    mapping.onDispose(() => {
-      sources.destroy();
-      request.destroy();
-    });
+    // Mutter does not paint what an opaque window covers in the group of the windows, so a copy
+    // would show the menu that the dock went below.
+    if (this._look?.radius && !(this.get_parent() instanceof Meta.WindowGroup)) {
+      this._request = new MaterialCaptureRequest(mapping);
+      this._sources = new MaterialSources(mapping, this._request, this, this._target);
+    }
+    // The frame may have begun already, as when the top bar comes back after a fullscreen window.
+    if (!this.is_in_clone_paint()) this._follow();
   }
 
   override vfunc_unmap(): void {
@@ -139,6 +139,7 @@ export class MaterialBackdrop extends Clutter.Actor {
     this._request = null;
     this._sources = null;
     this._capture = null;
+    this._pipelines.image.set_layer_null_texture(0);
     super.vfunc_unmap();
   }
 
@@ -198,20 +199,23 @@ export class MaterialBackdrop extends Clutter.Actor {
     const { view, area } = granted;
     const scale = view.get_scale();
     const radius = this._getRadius() * scale;
-    let image = this._capture && this._capture.image;
-    if (image?.width !== area.width || image.height !== area.height || image.radius !== radius) {
-      image = new BlurredCopy(framebuffer.get_context(), area.width, area.height, radius);
+    try {
+      let image = this._capture && this._capture.image;
+      if (image?.width !== area.width || image.height !== area.height || image.radius !== radius) {
+        image = new BlurredCopy(framebuffer.get_context(), area.width, area.height, radius);
+      }
+      image.update(context, area.x, area.y);
+      this._capture = {
+        image,
+        x: view.layout.x + area.x / scale,
+        y: view.layout.y + area.y / scale,
+        scale,
+        colorState: view.color_state,
+      };
+    } catch (error) {
+      logger.debug('Could not copy the screen', { prefix: 'Material' }, error);
+      this._capture = null;
     }
-    const copied = image.update(context, area.x, area.y);
-    this._capture = copied
-      ? {
-          image,
-          x: view.layout.x + area.x / scale,
-          y: view.layout.y + area.y / scale,
-          scale,
-          colorState: view.color_state,
-        }
-      : null;
   }
 
   private _sync(): void {

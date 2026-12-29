@@ -31,8 +31,8 @@ export class WeatherPill {
 
     const place = () => this._place(settings.getBoolean(AFTER_CLOCK_KEY));
     place();
-    scope.connect(settings, `changed::${AFTER_CLOCK_KEY}`, place);
     scope.onDispose(() => removeFromClock(this._widget));
+    scope.connect(settings, `changed::${AFTER_CLOCK_KEY}`, place);
   }
 
   set visible(visible: boolean) {
