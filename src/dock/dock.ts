@@ -35,6 +35,7 @@ const APPLICATION_MENU_TYPES = [
 /** Replaces the dash of the overview with docks at an edge of the monitors. */
 export class Dock extends Module {
   private readonly _rebuildLater = createManagedLater(this.scope);
+  private readonly _restackLater = createManagedLater(this.scope);
   private readonly _docks = new Map<number, MonitorDock>();
   private _material!: Material;
   private _updateOverview!: () => void;
@@ -129,7 +130,10 @@ export class Dock extends Module {
     const { container, dash } = dock;
     this._docks.set(monitorIndex, dock);
     container.connect('destroy', () => this._docks.delete(monitorIndex));
-    container.connect('notify::allocation', this._updateOverview);
+    container.connect('notify::allocation', () => {
+      this._updateOverview();
+      this._restackLater.schedule(() => this._restack());
+    });
     this._material.attach('dock', container, dash._background);
   }
 

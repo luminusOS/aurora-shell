@@ -18,7 +18,13 @@ import {
   waitUntilShown,
 } from '../support/dock.js';
 import { openClientWindow } from '../support/testClient.js';
-import { expect, waitForFrame, waitForLayout, waitForTiming } from '../support/testUtils.js';
+import {
+  changeSettings,
+  expect,
+  waitForFrame,
+  waitForLayout,
+  waitForTiming,
+} from '../support/testUtils.js';
 import { openWindow, showWorkspace } from '../support/windows.js';
 
 const MENU_TYPES = [Meta.WindowType.DROPDOWN_MENU, Meta.WindowType.POPUP_MENU];
@@ -273,6 +279,18 @@ async function staysAboveTheWindowsUntilAMenuReachesIt() {
   );
 }
 
+async function goesBelowAMenuThatItReaches() {
+  const { container } = await createDock({ 'dock-intellihide': true, 'dock-icon-size': 16 });
+  await withMenu(async (menu) => {
+    const reachesIt = () => menu.meta_window.get_frame_rect().overlap(getRectangle(container));
+    await waitForTiming(300, 'negative check: longer than a menu takes to open');
+    expect(!reachesIt(), 'The menu reaches a small dock');
+    changeSettings({ 'dock-icon-size': 64 });
+    await waitForFrame(reachesIt, 'the dock to grow');
+    await waitForFrame(() => container.get_next_sibling() === menu, 'the dock below the menu');
+  });
+}
+
 /** The overview hides the windows, and with them a dock that is below a menu. */
 async function comesBackForTheOverview() {
   const dock = await createDock({ 'dock-intellihide': true });
@@ -321,6 +339,7 @@ export function run() {
     withWindows(1, ignoresOtherIcons),
     staysBelowTheirMenus,
     staysAboveTheWindowsUntilAMenuReachesIt,
+    goesBelowAMenuThatItReaches,
     comesBackForTheOverview,
     goesOnWithItsAnimations,
   ]);
