@@ -9,6 +9,8 @@ import { MonitorDock } from '~/dock/monitorDock.ts';
 import { getDockMonitorIndexes } from '~/dock/monitorTopology.ts';
 import { reserveOverviewSpace } from '~/dock/overviewSpace.ts';
 import { Module } from '~/module.ts';
+import { rectanglesOverlap, type Rectangle } from '~/shared/geometry.ts';
+import { watchWindows } from '~/shared/watchWindows.ts';
 import { Material } from '~/theme/material/material.ts';
 
 /** The settings that need other docks. */
@@ -48,6 +50,12 @@ export class Dock extends Module {
 
     this.scope.connect(Main.layoutManager, 'monitors-changed', () => this._syncMonitors());
     this.scope.connect(global.display, 'restacked', () => this._restack());
+    watchWindows(this.scope, (window, windowScope) => {
+      if (!APPLICATION_MENU_TYPES.includes(window.get_window_type())) return;
+
+      for (const signal of ['position-changed', 'size-changed'])
+        windowScope.connect(window, signal, () => this._restack());
+    });
     for (const signal of ['showing', 'hidden'])
       this.scope.connect(Main.overview, signal, () => this._restack());
     this.scope.connect(signals, 'icons-woven', () => {
@@ -125,21 +133,22 @@ export class Dock extends Module {
     this._material.attach('dock', container, dash._background);
   }
 
-  /** Keeps the docks above the windows, but below the menus that applications open. */
+  /** Keeps the docks above the windows, but below the menus of applications that reach them. */
   private _restack(): void {
-    const menu = Main.overview.visible ? undefined : findApplicationMenu();
-    for (const dock of this._docks.values()) dock.goBelow(menu);
+    for (const dock of this._docks.values())
+      dock.goBelow(Main.overview.visible ? undefined : findApplicationMenu(dock.container));
   }
 }
 
-/** Finds the lowest menu among the windows, which are listed from bottom to top. */
-function findApplicationMenu(): Meta.WindowActor | undefined {
+/** Finds the lowest menu over a dock among the windows, which are listed from bottom to top. */
+function findApplicationMenu(dock: Rectangle): Meta.WindowActor | undefined {
   return global
     .get_window_actors()
     .find(
       (actor) =>
         actor.get_parent() === global.window_group &&
         actor.meta_window !== null &&
-        APPLICATION_MENU_TYPES.includes(actor.meta_window.get_window_type()),
+        APPLICATION_MENU_TYPES.includes(actor.meta_window.get_window_type()) &&
+        rectanglesOverlap(actor.meta_window.get_frame_rect(), dock),
     );
 }

@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
@@ -21,6 +22,8 @@ import { expect, waitForFrame, waitForLayout, waitForTiming } from '../support/t
 import { openWindow, showWorkspace } from '../support/windows.js';
 
 const MENU_TYPES = [Meta.WindowType.DROPDOWN_MENU, Meta.WindowType.POPUP_MENU];
+/** With this height, a menu goes from the window of the test to a dock at the bottom. */
+const TALL = 130;
 
 /** Opens windows of an application, and closes them after a scenario. */
 function withWindows(count, scenario, settings = { 'dock-always-show': true }) {
@@ -154,6 +157,10 @@ async function followsTheWorkspace({ input, dock, icon, windows }) {
   }
 }
 
+function getRectangle({ x, y, width, height }) {
+  return new Mtk.Rectangle({ x, y, width, height });
+}
+
 function getCenter(actor) {
   const { x, y } = actor.get_transformed_extents().get_center();
   return [x, y];
@@ -201,22 +208,25 @@ async function ignoresOtherIcons({ input, dock, icon }) {
 const isMenu = (window) => MENU_TYPES.includes(window.get_window_type());
 
 /** Runs a check while an application has a menu open, and something else as it opens. */
-async function withMenu(check, onOpen = () => {}) {
+async function withMenu(check, { height = TALL, onOpen = () => {} } = {}) {
   const script = Gio.File.new_for_uri(import.meta.url).resolve_relative_path(
     '../fixtures/waylandPopup.js',
   );
-  const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE });
+  const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.STDIN_PIPE });
   launcher.setenv('GDK_BACKEND', 'wayland', true);
   const process = launcher.spawnv(['gjs', '-m', script.get_path()]);
+  const heights = new Gio.DataOutputStream({ base_stream: process.get_stdin_pipe() });
+  const setHeight = (value) => heights.put_string(`${value}\n`, null);
   const id = global.display.connect('window-created', (_display, window) => {
     if (isMenu(window)) onOpen();
   });
   try {
+    setHeight(height);
     const menu = await waitForFrame(
-      () => global.get_window_actors().find((actor) => isMenu(actor.meta_window)),
+      () => global.get_window_actors().find((actor) => actor.mapped && isMenu(actor.meta_window)),
       'the menu',
     );
-    await check(menu);
+    await check(menu, setHeight);
   } finally {
     global.display.disconnect(id);
     process.force_exit();
@@ -225,7 +235,7 @@ async function withMenu(check, onOpen = () => {}) {
 
 /** The menus of applications are windows, so they would open below the dock. */
 async function staysBelowTheirMenus() {
-  const { container } = await createDock({ 'dock-always-show': true });
+  const { container } = await createDock({ 'dock-intellihide': true });
   expect(container.get_parent() === Main.uiGroup, 'It starts among the windows');
   await withMenu(async (menu) => {
     const owner = menu.meta_window.get_transient_for().get_compositor_private();
@@ -243,9 +253,29 @@ async function staysBelowTheirMenus() {
   );
 }
 
+/** The dock loses its blur below a menu, which would show all over the screen. */
+async function staysAboveTheWindowsUntilAMenuReachesIt() {
+  const { container } = await createDock({ 'dock-intellihide': true });
+  let moves = 0;
+  container.connect('parent-set', () => moves++);
+  await withMenu(
+    async (menu, setHeight) => {
+      const reachesIt = () => menu.meta_window.get_frame_rect().overlap(getRectangle(container));
+      await waitForTiming(300, 'negative check: longer than a menu takes to open');
+      expect(!reachesIt() && moves === 0, 'The dock moves for a menu that is somewhere else');
+      setHeight(TALL);
+      await waitForFrame(reachesIt, 'the menu to grow');
+      expect(container.get_next_sibling() === menu, 'The dock covers a menu that grew');
+      setHeight(20);
+      await waitForFrame(() => container.get_parent() === Main.uiGroup, 'the dock to come back');
+    },
+    { height: 20 },
+  );
+}
+
 /** The overview hides the windows, and with them a dock that is below a menu. */
 async function comesBackForTheOverview() {
-  const dock = await createDock({ 'dock-always-show': true });
+  const dock = await createDock({ 'dock-intellihide': true });
   await withMenu(async () => {
     await waitForFrame(() => dock.container.get_parent() === global.window_group, 'the dock');
     Main.overview.show();
@@ -267,7 +297,7 @@ async function goesOnWithItsAnimations() {
         await waitForFrame(() => container.get_parent() === global.window_group, 'the dock');
         await waitForEnd(dock, `the animation to ${name}`);
       },
-      () => visibility[name](),
+      { onOpen: () => visibility[name]() },
     );
 
   visibility.show();
@@ -275,10 +305,9 @@ async function goesOnWithItsAnimations() {
   const item = getAppIcon(dock).get_parent();
   let isGone = false;
   item.connect('destroy', () => (isGone = true));
-  await withMenu(
-    () => waitForFrame(() => isGone, 'an icon to go away'),
-    () => item.animateOutAndDestroy(),
-  );
+  await withMenu(() => waitForFrame(() => isGone, 'an icon to go away'), {
+    onOpen: () => item.animateOutAndDestroy(),
+  });
 }
 
 export function run() {
@@ -291,6 +320,7 @@ export function run() {
     withWindows(1, raisesTheWindowUnderADrag),
     withWindows(1, ignoresOtherIcons),
     staysBelowTheirMenus,
+    staysAboveTheWindowsUntilAMenuReachesIt,
     comesBackForTheOverview,
     goesOnWithItsAnimations,
   ]);

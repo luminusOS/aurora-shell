@@ -84,9 +84,10 @@ export class MonitorDock {
   }
 
   /**
-   * Goes below a menu that an application opened, until there is none.
+   * Goes below a menu that an application opened over the dock, until there is none.
    *
-   * Those menus are windows, so the dock joins the windows in the meantime.
+   * Those menus are windows, so the dock joins the windows in the meantime, where its glass cannot
+   * blur them.
    */
   goBelow(menu: Meta.WindowActor | undefined): void {
     const sibling = menu || global.top_window_group;
