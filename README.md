@@ -9,7 +9,7 @@ _Optional desktop features for GNOME Shell, each one a switch away_
 
 [![CI](https://github.com/luminusOS/aurora-shell/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/luminusOS/aurora-shell/actions/workflows/ci.yml?query=branch%3Amain) [![Release](https://img.shields.io/github/v/release/luminusOS/aurora-shell?include_prereleases&sort=semver)](https://github.com/luminusOS/aurora-shell/releases) [![GNOME Shell 51](https://img.shields.io/badge/GNOME%20Shell-51-4a86cf?logo=gnome&logoColor=white)](metadata.json) [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
-[Modules](#modules) · [Install](#install) · [Configure](#configure) · [Develop](#develop)
+[Website](https://aurora.luminusos.org) · [Modules](#modules) · [Install](#install) · [Configure](#configure) · [Develop](#develop)
 
 </div>
 

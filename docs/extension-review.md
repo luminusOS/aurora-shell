@@ -81,6 +81,8 @@ External Display Brightness talks to the third-party `com.ddcutil.DdcutilService
 
 The production ZIP is the only artifact submitted to extensions.gnome.org. It targets only the Shell versions in `metadata.json`, includes the schema XML, `LICENSE`, and `CREDITS.md`, and excludes developer tooling. The separately named development ZIP exists for DevTool tests and contributor sessions.
 
+The `url` of `metadata.json` is the website of the extension, which the Extensions app and the preferences open. The guidelines recommend a repository there, so that users can report problems: the website links to it, and the About page of the preferences to its issues as well.
+
 The DevTool preferences migration was checked on 2026-11-19. The production ZIP contains no DevTool service, preferences page, or DevTool stylesheet. Shexli reported the same six baseline findings above, including the GNOME 51 version-ceiling error; none point to the migrated preferences code.
 
 ## Frosted Glass

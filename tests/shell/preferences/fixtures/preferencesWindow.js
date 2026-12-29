@@ -60,6 +60,8 @@ function checkPages() {
   check(names === [...getSections().map(({ id }) => id), 'about'].join(), `The pages are ${names}`);
   for (const { title, icon_name: iconName } of pages)
     check(icons.has_icon(iconName), `The page ${title} has no icon`);
+  const { subtitle } = findRow('Website');
+  check(subtitle === 'aurora.luminusos.org', `The website is ${subtitle}`);
 }
 
 async function checkSearch() {
