@@ -145,11 +145,10 @@ export function waitForActorState(
   });
 }
 
-/** Asks for a frame after the idle work of the Shell, which slow frames would never let run. */
-function requestFrame() {
-  GLib.idle_add(GLib.PRIORITY_LOW, () => {
-    global.stage.queue_redraw();
-    return GLib.SOURCE_REMOVE;
+/** Waits for the idle work of the Shell, which one slow frame after another would never let run. */
+export function waitForIdle() {
+  return new Promise((resolve) => {
+    GLib.idle_add_once(GLib.PRIORITY_LOW, resolve);
   });
 }
 
@@ -158,7 +157,7 @@ export function waitForFrame(evaluate, description) {
   return waitForCondition({
     evaluate: () => {
       const value = evaluate();
-      if (!value) requestFrame();
+      if (!value) void waitForIdle().then(() => global.stage.queue_redraw());
       return value;
     },
     signals: [[global.stage, 'after-update']],

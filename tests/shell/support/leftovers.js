@@ -4,7 +4,7 @@ import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import System from 'system';
 import { EventEmitter } from 'resource:///org/gnome/shell/misc/signals.js';
 
-import { EXTENSION_UUID, waitForLayout } from './testUtils.js';
+import { EXTENSION_UUID, waitForIdle, waitForLayout } from './testUtils.js';
 
 const COLLECTIONS = 10;
 const { prototype: connection } = Gio.DBusConnection;
@@ -67,6 +67,7 @@ export function trackLeftovers() {
     // What refers to each other goes away one part at a time.
     for (let round = 0; round < COLLECTIONS && connected.length > 0; round++) {
       await waitForLayout();
+      await waitForIdle();
       System.gc();
       connected = connected.filter(({ reference, id }) => {
         const object = reference.deref();

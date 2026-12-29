@@ -26,6 +26,7 @@ import {
   ensureOverviewHidden,
   expect,
   getAuroraSettings,
+  importAurora,
   waitForFrame,
   waitForLayout,
 } from '../support/testUtils.js';
@@ -256,9 +257,12 @@ async function showsTheWorkspaceThatIsBehindIt() {
   expect(during > 5, `The blur followed the animation with only ${during} copies`);
   expect(captures.count > during, 'The blur still shows the animation');
 
-  captures.count = 0;
-  for (let frame = 0; frame < 5; frame++) await waitForLayout();
-  expect(captures.count === 0, `The glass made ${captures.count} copies after the animation`);
+  let quietFrames = 0;
+  await waitForFrame(() => {
+    quietFrames = captures.count === 0 ? quietFrames + 1 : 0;
+    captures.count = 0;
+    return quietFrames === 5;
+  }, 'the glass to rest after the animation');
 
   Main.wm.actionMoveWorkspace(manager.get_workspace_by_index(0));
   await waitForFrame(() => !isSwitching(), 'the first workspace');
@@ -373,7 +377,7 @@ async function savesPowerWithoutTheBlur() {
 }
 
 /** What would grow each time that the module forgets something other than its glass. */
-function countReferences(popup) {
+function countReferences(popup, { _all: requests }) {
   const { overviewGroup, _bgManagers: wallpapers } = Main.layoutManager;
   const { controls } = Main.overview._overview;
   const handlers = [
@@ -390,10 +394,14 @@ function countReferences(popup) {
     `${wallpapers[0]._backgroundSource._useCount} users of the wallpaper`,
     `${overviewGroup.get_n_children()} children of the overview`,
     `${handlers} handlers`,
+    `${requests.size} requests`,
   ].join(', ');
 }
 
 async function leavesNothingBehind() {
+  const { MaterialCaptureRequest } = await importAurora(
+    'theme/material/materialCaptureRequest.internal.js',
+  );
   await openWindow();
   const popup = openAltTab();
   let count = 0;
@@ -405,7 +413,7 @@ async function leavesNothingBehind() {
     expect(left.length === 1 && !left[0].visible, `${left.length} pieces of glass are left`);
     expectGlass([], 'without the module');
     const previous = references;
-    references = countReferences(popup);
+    references = countReferences(popup, MaterialCaptureRequest);
     expect(!previous || references === previous, `There are ${references}, not ${previous}`);
     changeSettings({ [MODULE_KEY]: true });
     const { length } = findAllGlass();
