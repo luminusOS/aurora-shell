@@ -59,7 +59,7 @@ msgstr "Texto reconhecido copiado"
 
 #: dist/capture/captureOcrSession.js:157
 msgid "Could not open the web search"
-msgstr "Não foi possível abrir a pesquisa na web."
+msgstr "Não foi possível abrir a pesquisa na web"
 
 #: dist/capture/captureOverlay.js:168
 msgid "Screenshot failed"
@@ -227,8 +227,7 @@ msgid ""
 "you turn this on."
 msgstr ""
 "Quando desativado, usa um histórico separado para a sessão. Os itens salvos "
-"anteriormente voltam ao ativar esta opção.Histórico pesquisável da área de "
-"transferência, com fixação e navegação por teclado"
+"anteriormente voltam ao ativar esta opção."
 
 #: dist/clipboard/clipboardHistory.manifest.js:27
 msgid "Link Previews"
@@ -384,13 +383,13 @@ msgstr ""
 
 #: dist/desktop/trayIcons/trayIcons.manifest.js:44
 msgid "Hide Background Apps from Quick Settings"
-msgstr "Ocultar aplicativos em segundo plano das Configurações Rápidas"
+msgstr "Ocultar aplicativos em segundo plano das Configurações rápidas"
 
 #: dist/desktop/trayIcons/trayIcons.manifest.js:45
 msgid "Hide the Background Apps section from the Quick Settings dropdown"
 msgstr ""
 "Oculta a seção Aplicativos em segundo plano do menu suspenso de "
-"Configurações Rápidas"
+"Configurações rápidas"
 
 #: dist/desktop/trayIcons/trayIcons.manifest.js:50
 msgid "Recolor Symbolic Tray Icons"
@@ -982,11 +981,11 @@ msgstr "Nenhum áudio em reprodução"
 #: dist/panel/volumeMixer/volumeMixer.js:47
 #: dist/panel/volumeMixer/volumeMixer.manifest.js:8
 msgid "Volume Mixer"
-msgstr "Mixer de Volume"
+msgstr "Mixer de volume"
 
 #: dist/panel/volumeMixer/volumeMixer.manifest.js:9
 msgid "Per-application volume control in Quick Settings"
-msgstr "Controle de volume por aplicativo nas Configurações Rápidas"
+msgstr "Controle de volume por aplicativo nas Configurações rápidas"
 
 #: dist/panel/volumeMixer/volumeMixer.manifest.js:13
 msgid "Always Show"
@@ -1040,7 +1039,7 @@ msgstr ""
 
 #: dist/patches/pipOnTop.manifest.js:8
 msgid "Pip On Top"
-msgstr "PiP Sempre no Topo"
+msgstr "PiP sempre no topo"
 
 #: dist/patches/pipOnTop.manifest.js:9
 msgid "Keeps Picture-in-Picture windows above others across workspaces"
@@ -1050,11 +1049,11 @@ msgstr ""
 
 #: dist/patches/velaVpnQuickSettings.manifest.js:8
 msgid "Vela VPN Quick Settings"
-msgstr "Configurações Rápidas da VPN Vela"
+msgstr "Configurações rápidas da VPN Vela"
 
 #: dist/patches/velaVpnQuickSettings.manifest.js:9
 msgid "Routes VPN Quick Settings activation through Vela"
-msgstr "Direciona a ativação das Configurações Rápidas de VPN pelo Vela"
+msgstr "Direciona a ativação das Configurações rápidas de VPN pelo Vela"
 
 #: dist/patches/velaVpnQuickSettings.manifest.js:13
 msgid "Use GNOME Shell Fallback"
@@ -1426,11 +1425,11 @@ msgstr "Usar o vidro no Aurora Dock"
 
 #: dist/theme/shellBackgroundEffects.manifest.js:56
 msgid "Menus and Quick Settings"
-msgstr "Menus e Configurações Rápidas"
+msgstr "Menus e Configurações rápidas"
 
 #: dist/theme/shellBackgroundEffects.manifest.js:57
 msgid "Use the glass in menus, the calendar and Quick Settings"
-msgstr "Usar o vidro nos menus, no calendário e nas Configurações Rápidas"
+msgstr "Usar o vidro nos menus, no calendário e nas Configurações rápidas"
 
 #: dist/theme/shellBackgroundEffects.manifest.js:62
 msgid "Notifications and OSD"
@@ -1466,7 +1465,7 @@ msgstr "Usar o mesmo desfoque nos aplicativos que pedem um"
 
 #: dist/theme/themeChanger.manifest.js:8
 msgid "Theme Changer"
-msgstr "Alternador de Tema"
+msgstr "Alternador de tema"
 
 #: dist/theme/themeChanger.manifest.js:9
 msgid "Monitors and synchronizes GNOME color scheme"
