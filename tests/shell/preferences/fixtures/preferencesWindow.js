@@ -20,7 +20,9 @@ const metadata = JSON.parse(new globalThis.TextDecoder().decode(contents));
 const preferences = new Preferences({ ...metadata, dir, path });
 const settings = preferences.getSettings();
 // The Shell opens its window with these.
-const window = new Adw.PreferencesWindow({ title: metadata.name, search_enabled: false });
+const createWindow = () =>
+  new Adw.PreferencesWindow({ title: metadata.name, search_enabled: false });
+const window = createWindow();
 const failures = [];
 
 function check(condition, message) {
@@ -61,6 +63,23 @@ async function settle(frames = 5) {
   await promise;
 }
 
+/** The Shell shows the error among the pages of its window. */
+function checkFailure() {
+  const { parse } = Adw.BreakpointCondition;
+  Adw.BreakpointCondition.parse = () => {
+    throw new Error('Planted');
+  };
+  const broken = createWindow();
+  try {
+    preferences.fillPreferencesWindow(broken);
+    check(false, 'The sidebar does not fail');
+  } catch {
+    check(broken.visible_page.get_root() === broken, 'The window is empty after an error');
+  }
+  broken.destroy();
+  Adw.BreakpointCondition.parse = parse;
+}
+
 function checkPages() {
   const icons = Gtk.IconTheme.get_for_display(window.get_display());
   const pages = getItems(window.visible_page.get_ancestor(Adw.ViewStack).pages);
@@ -71,6 +90,10 @@ function checkPages() {
 
   check(findRow('Clipboard History').expanded, 'A module that is alone in its page starts closed');
   check(!findRow('Tray Icons').expanded, 'A module among others starts open');
+  for (const row of findAll(Adw.ExpanderRow)) {
+    const hasName = Gtk.test_accessible_has_property(row, Gtk.AccessibleProperty.LABEL);
+    check(hasName, `The switch of ${row.title} has the texts of its options as its name`);
+  }
 }
 
 function checkLinks() {
@@ -96,6 +119,8 @@ async function checkSearch() {
   const items = getItems(results.items);
   const { subtitle: module } = items.find(({ title }) => title === 'Glass Opacity');
   check(module === 'Frosted Glass', `“Glass Opacity” is an option of “${module}”`);
+  for (const { title, tooltip } of items)
+    check(tooltip === GLib.markup_escape_text(title, -1), `“${title}” has the tooltip ${tooltip}`);
   check(bar.get_key_capture_widget(), 'Typing in the sidebar does not start a search');
   const getFound = () =>
     items.filter((item) => results.filter.match(item)).map(({ title }) => title);
@@ -370,6 +395,7 @@ function checkCommands() {
 }
 
 try {
+  checkFailure();
   await preferences.fillPreferencesWindow(window);
   window.present();
   await new Promise((resolve) => {

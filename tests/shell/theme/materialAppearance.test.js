@@ -110,6 +110,25 @@ async function showsWhichButtonIsUnderThePointer() {
   source.destroy();
 }
 
+/** The clock has no other sign of the keyboard focus than its fill. */
+async function showsTheFocusOfTheClock() {
+  const getFill = (state) => {
+    dateMenu.add_style_pseudo_class(state);
+    // The weather shares the fill of the clock.
+    const shadow = dateMenu._clockDisplay.get_parent().get_theme_node().get_box_shadow();
+    dateMenu.remove_style_pseudo_class(state);
+    return shadow.color.alpha;
+  };
+  for (const variant of ['light', 'dark']) {
+    await useVariant(variant);
+    const [hovered, focused, open] = ['hover', 'focus', 'checked'].map(getFill);
+    expect(
+      hovered < focused && focused === open,
+      `${variant}: the alpha is ${hovered} on hover, ${focused} on focus and ${open} when open`,
+    );
+  }
+}
+
 /** The Shell has white text in High Contrast, even with the light styles of the extension. */
 async function keepsTheCardsReadable() {
   const accessibility = new Gio.Settings({ schema_id: 'org.gnome.desktop.a11y.interface' });
@@ -171,6 +190,7 @@ export async function run() {
       keepsTheLineBelowTheBar,
       changesTheColorsOnGlass,
       showsWhichButtonIsUnderThePointer,
+      showsTheFocusOfTheClock,
       keepsTheCardsReadable,
       followsTheStyle,
       darkensWithQuickSettings,
