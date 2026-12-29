@@ -55,7 +55,7 @@ Extend `Module`. It comes with a `LifecycleScope` in `this.scope`, which `disabl
 export class MyModule extends Module {
   override enable(): void {
     const button = new PanelMenu.Button(0, 'My Module');
-    this.scope.onDispose(() => button.destroy());
+    this.scope.onDispose(() => destroyPanelButton(button));
 
     this.scope.connect(Main.overview, 'showing', () => button.hide());
     followSettings(this.scope, this.context.settings, ['my-module-label'], () => {
@@ -70,6 +70,8 @@ export class MyModule extends Module {
 ```
 
 `ModuleManager` creates a new object each time the module is enabled, so an object is enabled only once and starts without leftovers. It also calls `disable()` when `enable()` throws, so register each cleanup right after acquiring the resource.
+
+The top bar keeps the menus of its buttons, so take a button away with `destroyPanelButton()`, which makes it let go of them.
 
 Anything created after `enable()` must have an owner: signals, GLib sources, D-Bus subscriptions, cancellables, patches, actors, menus, and global settings changes. Cleanups run in reverse order, which matters when later resources depend on earlier ones. Objects that live as long as the module take its scope as their first argument; an actor cleans up in its own `destroy()`.
 
