@@ -1,4 +1,5 @@
 import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
@@ -264,6 +265,35 @@ async function showsTheWorkspaceThatIsBehindIt() {
   await waitForFrame(() => !isSwitching(), 'the first workspace');
 }
 
+/** Such a gesture shows clones of the windows, which only their painting announces. */
+async function followsTheWindowsOfAHeldSwipe() {
+  const { _workspaceAnimation: animation } = Main.wm;
+  const { primaryIndex } = Main.layoutManager;
+  const window = await openWindow({ width: 900, height: 640 });
+  window.move_frame(false, 200, Main.panel.height);
+  const { width, height } = window.get_compositor_private();
+  const content = new Clutter.Actor({ width, height });
+  window.get_compositor_private().add_child(content);
+  window.change_workspace_by_index(1, false);
+
+  const tracker = { confirmSwipe() {} };
+  animation._switchWorkspaceBegin(tracker, primaryIndex);
+  animation._switchWorkspaceUpdate(tracker, 1);
+  const surfaces = [{ target: panelBox, shape: Main.panel }, getDockShape()];
+  for (const level of [255, 0]) {
+    content.background_color = new Cogl.Color({
+      red: level,
+      green: level,
+      blue: level,
+      alpha: 255,
+    });
+    await expectFreshGlass(surfaces, `over a window with the level ${level}`);
+  }
+  animation._switchWorkspaceEnd(tracker, 0, 0);
+  await waitForFrame(() => !animation._switchData, 'the end of the gesture');
+  await closeWindows();
+}
+
 /** The areas whose surfaces have glass, among those that are always there. */
 function getGlassyAreas() {
   const shapes = {
@@ -433,6 +463,7 @@ export function run() {
     followsAltTab,
     leavesTheInputToTheShell,
     showsTheWorkspaceThatIsBehindIt,
+    followsTheWindowsOfAHeldSwipe,
     followsItsSettings,
     startsWithTheTopBarAndTheDock,
     blursTheWindowsThatAsk,

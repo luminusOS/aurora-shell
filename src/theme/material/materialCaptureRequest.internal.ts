@@ -108,9 +108,10 @@ export class MaterialCaptureRequest {
   private _inspect(view: Clutter.StageView, clip: Mtk.Region | null): void {
     if (view !== this._view || !this._region) return;
 
-    // Nothing tells about all that may change in the overview, such as its colors.
-    const isOverview = Main.overview.visible;
-    const isSuspicious = this._suspicious || isOverview;
+    // Clones show the windows in the overview and in a swipe between workspaces. Nothing tells when
+    // those change, nor when the colors of the overview do.
+    const hasClones = Main.overview.visible || Main.wm._workspaceAnimation._switchData !== null;
+    const isSuspicious = this._suspicious || hasClones;
     this._suspicious = false;
     if (!isSuspicious || this._granted) return;
 
@@ -121,7 +122,7 @@ export class MaterialCaptureRequest {
 
     // There, each glass takes the copy of another one for a change behind it. Taking turns, they
     // could keep the Shell awake, so all of them make their copies in the same frame.
-    for (const request of isOverview ? MaterialCaptureRequest._all : [this])
+    for (const request of hasClones ? MaterialCaptureRequest._all : [this])
       if (request._view === view) request.invalidate();
   }
 }

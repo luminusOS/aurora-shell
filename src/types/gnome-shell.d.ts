@@ -1,3 +1,4 @@
+import type { WorkspaceAnimationController } from '@girs/gnome-shell/ui/workspaceAnimation';
 import type St from '@girs/st-51';
 import type GWeather from 'gi://GWeather';
 import type GObject from '@girs/gobject-2.0';
@@ -35,6 +36,12 @@ declare module '@girs/gnome-shell/ui/dateMenu' {
 declare module '@girs/gnome-shell/ui/layout' {
   interface LayoutManager {
     connect: GObject.SignalMethods<this, LayoutManager.SignalSignatures>['connect'];
+  }
+}
+
+declare module '@girs/gnome-shell/ui/windowManager' {
+  interface WindowManager {
+    _workspaceAnimation: WorkspaceAnimationController;
   }
 }
 
