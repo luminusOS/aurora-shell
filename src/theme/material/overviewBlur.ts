@@ -8,6 +8,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { LifecycleScope } from '~/core/lifecycleScope.ts';
 import type { MaterialLook } from '~/theme/material/materialSpec.internal.ts';
 
+/** Makes the fainter texts of the overview stronger. */
+const BLURRED_CLASS = 'aurora-blurred';
+
 /**
  * Shows the wallpaper through the overview, blurred like the one of the lock screen.
  *
@@ -53,6 +56,10 @@ function showWallpapers({ radius, tintOpacity }: MaterialLook): LifecycleScope {
     clear();
     wallpapers.destroy();
   });
-  Main.layoutManager.overviewGroup.insert_child_at_index(wallpapers, 0);
+
+  const { overviewGroup } = Main.layoutManager;
+  overviewGroup.insert_child_at_index(wallpapers, 0);
+  overviewGroup.add_style_class_name(BLURRED_CLASS);
+  scope.onDispose(() => overviewGroup.remove_style_class_name(BLURRED_CLASS));
   return scope;
 }

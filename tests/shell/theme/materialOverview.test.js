@@ -10,7 +10,13 @@ import {
   getOverviewWallpapers,
   runGlassScenarios,
 } from '../support/material.js';
-import { expect, waitForFrame, waitForLayout, waitForTiming } from '../support/testUtils.js';
+import {
+  changeSettings,
+  expect,
+  waitForFrame,
+  waitForLayout,
+  waitForTiming,
+} from '../support/testUtils.js';
 import { readFrame } from '../support/viewPixels.js';
 import { closeWindows, openWindow, showWorkspace } from '../support/windows.js';
 
@@ -67,6 +73,27 @@ async function blursTheWallpaperBelowItsColor() {
     expect(isClose, `${variant}: the levels are ${levels} instead of ${expected}`);
   }
   controls.opacity = 255;
+}
+
+async function strengthensFainterTexts() {
+  const result = new St.Widget({ style_class: 'list-search-result' });
+  const description = new St.Widget({ style_class: 'list-search-result-description' });
+  result.add_child(description);
+  layoutManager.overviewGroup.add_child(result);
+  for (const variant of ['dark', 'light']) {
+    await useVariant(variant);
+    const [blurred, plain] = [true, false].map((isBlurred) => {
+      changeSettings({ 'shell-background-effects-overview': isBlurred });
+      const overviewColor = layoutManager.overviewGroup.get_theme_node().get_background_color();
+      const { green, alpha } = description.get_theme_node().get_foreground_color();
+      return Math.round((Math.abs(green - overviewColor.green) * alpha) / 255);
+    });
+    expect(
+      blurred > plain + 20,
+      `${variant}: ${blurred} levels from the overview with the blur, and ${plain} without`,
+    );
+  }
+  result.destroy();
 }
 
 function expectCoveredMonitors() {
@@ -185,6 +212,7 @@ export async function run() {
   await runGlassScenarios(
     [
       blursTheWallpaperBelowItsColor,
+      strengthensFainterTexts,
       coversEachMonitor,
       followsTheScaleOfTheTheme,
       refreshesTheGlassAboveIt,

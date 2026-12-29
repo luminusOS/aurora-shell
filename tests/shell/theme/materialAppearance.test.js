@@ -98,21 +98,47 @@ async function changesTheColorsOnGlass() {
   dateMenu.menu.close({ animate: false });
 }
 
-async function keepsTheCardsOpaque() {
-  await useVariant('light');
+async function showsWhichButtonIsUnderThePointer() {
+  const { banner, source } = await showBanner();
+  banner.notification.addAction('Action', () => {});
+  const button = banner._buttonBox.first_child;
+  for (const variant of ['light', 'dark']) {
+    await useVariant(variant);
+    const [idle, hovered] = [getAlpha(button), getAlpha(button, 'hover')];
+    expect(hovered >= idle + 0.07 * 255, `${variant}: the alpha goes from ${idle} to ${hovered}`);
+  }
+  source.destroy();
+}
+
+/** The Shell has white text in High Contrast, even with the light styles of the extension. */
+async function keepsTheCardsReadable() {
+  const accessibility = new Gio.Settings({ schema_id: 'org.gnome.desktop.a11y.interface' });
   await waitForClipboardHistory();
-  const panel = await openPanel('A text');
-  const card = getCard('A text');
-  for (const state of [null, 'hover', 'active', 'selected'])
-    expect(getAlpha(card, state) === 255, `The card is translucent on ${state}`);
-  panel.destroy();
+  for (const variant of ['light', 'dark']) {
+    await useVariant(variant);
+    for (const isHigh of [true, false]) {
+      accessibility.set_boolean('high-contrast', isHigh);
+      const panel = await openPanel('A text');
+      await waitForLayout();
+      const card = getCard('A text');
+      for (const state of [null, 'hover', 'active', 'selected']) {
+        const situation = `on ${state}, ${variant}${isHigh ? ' in High Contrast' : ''}`;
+        expect(getAlpha(card, state) === 255, `The card is translucent ${situation}`);
+        const theme = card.get_theme_node();
+        const [text, fill] = [theme.get_foreground_color(), theme.get_background_color()];
+        const difference = Math.abs(text.green - fill.green);
+        expect(difference > 150, `The text is ${difference} levels from its card ${situation}`);
+      }
+      panel.destroy();
+    }
+  }
 }
 
 async function followsTheStyle() {
   await useVariant('dark');
   for (const [style, thickness, opacity, expected] of [
     ['frosty', 0, 0, 90],
-    ['glassy', 0, 0, 147],
+    ['glassy', 0, 0, 105],
     ['custom', 0, 0, 171],
     ['custom', 6, 50, 90],
     ['custom', 13, 100, 101],
@@ -144,7 +170,8 @@ export async function run() {
       mixesTheThemeWithTheDesktop,
       keepsTheLineBelowTheBar,
       changesTheColorsOnGlass,
-      keepsTheCardsOpaque,
+      showsWhichButtonIsUnderThePointer,
+      keepsTheCardsReadable,
       followsTheStyle,
       darkensWithQuickSettings,
     ],
