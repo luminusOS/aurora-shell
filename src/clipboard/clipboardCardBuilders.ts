@@ -3,6 +3,7 @@ import Cogl from 'gi://Cogl';
 import type GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { ParsedClipboardUrl } from '~/clipboard/clipboardCardState.ts';
 import { highlightCodeMarkup } from '~/clipboard/codeHighlight.ts';
@@ -70,7 +71,8 @@ export function buildCodeCard(text: string): St.Widget {
     }),
   );
   const code = new St.Label({ style_class: 'aurora-clipboard-item-code-label', x_expand: true });
-  code.clutter_text.set_markup(highlightCodeMarkup(shownLines.join('\n')));
+  const variant = Main.getStyleVariant() === 'light' ? 'light' : 'dark';
+  code.clutter_text.set_markup(highlightCodeMarkup(shownLines.join('\n'), variant));
   content.add_child(code);
 
   const card = createCard();

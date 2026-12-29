@@ -1,11 +1,21 @@
-/** Pango attributes, with colors for the dark background of the panel. */
+/** Pango attributes, with colors that are easy to read on the cards of each variant. */
 const STYLES = {
-  comment: 'foreground="#777777"',
-  string: 'foreground="#5BC8AF"',
-  number: 'foreground="#7D8AC7"',
-  constant: 'foreground="#7D8AC7"',
-  keyword: 'foreground="#FFA348" weight="bold"',
-  call: 'foreground="#62A0EA"',
+  dark: {
+    comment: 'foreground="#B0B0B5"',
+    string: 'foreground="#5BC8AF"',
+    number: 'foreground="#A3AEE6"',
+    constant: 'foreground="#A3AEE6"',
+    keyword: 'foreground="#FFA348" weight="bold"',
+    call: 'foreground="#7DB5F5"',
+  },
+  light: {
+    comment: 'foreground="#6A6A6F"',
+    string: 'foreground="#007A5E"',
+    number: 'foreground="#4C58A8"',
+    constant: 'foreground="#4C58A8"',
+    keyword: 'foreground="#A84300" weight="bold"',
+    call: 'foreground="#1A5FB4"',
+  },
 };
 
 const KEYWORDS = [
@@ -41,11 +51,11 @@ export function escapeMarkup(text: string): string {
 }
 
 /** Returns the code as Pango markup. */
-export function highlightCodeMarkup(code: string): string {
+export function highlightCodeMarkup(code: string, variant: keyof typeof STYLES): string {
   // The entities that escaping adds never look like a token.
   return escapeMarkup(code).replace(TOKENS, (token, ...args) => {
     const groups = args.at(-1) as Record<string, string | undefined>;
-    const [, style] = Object.entries(STYLES).find(([kind]) => groups[kind])!;
+    const [, style] = Object.entries(STYLES[variant]).find(([kind]) => groups[kind])!;
     return `<span ${style}>${token}</span>`;
   });
 }
