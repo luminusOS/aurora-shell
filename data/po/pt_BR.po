@@ -1113,39 +1113,39 @@ msgid "Configure…"
 msgstr "Configurar…"
 
 #: dist/preferences/brightnessCalibration.js:51
-msgid "Control paused"
+msgid "Control Paused"
 msgstr "Controle pausado"
 
 #: dist/preferences/brightnessCalibration.js:53
-msgid "Manual limits active"
+msgid "Manual Limits Active"
 msgstr "Limites manuais ativos"
 
 #: dist/preferences/brightnessCalibration.js:55
-msgid "Using reported range"
+msgid "Using Reported Range"
 msgstr "Usando a faixa informada"
 
 #: dist/preferences/brightnessCalibration.js:86
-msgid "Use reported range"
+msgid "Use Reported Range"
 msgstr "Usar faixa informada"
 
 #: dist/preferences/brightnessCalibration.js:87
-msgid "Minimum raw value"
+msgid "Minimum Raw Value"
 msgstr "Valor bruto mínimo"
 
 #: dist/preferences/brightnessCalibration.js:88
-msgid "Maximum raw value"
+msgid "Maximum Raw Value"
 msgstr "Valor bruto máximo"
 
 #: dist/preferences/brightnessCalibration.js:90
-msgid "Apply without changing brightness"
+msgid "Apply Without Changing Brightness"
 msgstr "Aplicar sem alterar o brilho"
 
 #: dist/preferences/brightnessCalibration.js:93
-msgid "Pause control"
+msgid "Pause Control"
 msgstr "Pausar controle"
 
 #: dist/preferences/brightnessCalibration.js:94
-msgid "Apply limits"
+msgid "Apply Limits"
 msgstr "Aplicar limites"
 
 #: dist/preferences/brightnessCalibration.js:102
@@ -1166,7 +1166,7 @@ msgid "Use whole numbers: 0 ≤ minimum < maximum ≤ 65535."
 msgstr "Use números inteiros: 0 ≤ mínimo < máximo ≤ 65535."
 
 #: dist/preferences/brightnessCalibration.js:132
-msgid "Refresh displays"
+msgid "Refresh Displays"
 msgstr "Atualizar telas"
 
 #: dist/preferences/brightnessCalibration.js:139
@@ -1180,15 +1180,15 @@ msgstr ""
 "modelo."
 
 #: dist/preferences/brightnessCalibration.js:170
-msgid "Loading displays…"
+msgid "Loading Displays…"
 msgstr "Carregando telas…"
 
 #: dist/preferences/brightnessCalibration.js:196
-msgid "External displays"
+msgid "External Displays"
 msgstr "Monitores externos"
 
 #: dist/preferences/brightnessCalibration.js:197
-msgid "No external displays available"
+msgid "No External Displays Available"
 msgstr "Nenhum monitor externo disponível"
 
 #: dist/preferences/brightnessCalibration.js:199
@@ -1199,7 +1199,7 @@ msgstr ""
 "necessário."
 
 #: dist/preferences/brightnessCalibration.js:205
-msgid "Calibration unavailable"
+msgid "Calibration Unavailable"
 msgstr "Calibração indisponível"
 
 #: dist/preferences/brightnessCalibration.js:207

@@ -79,17 +79,17 @@ async function run() {
   );
   const minimum = findWidget(
     target,
-    (widget) => widget instanceof Adw.EntryRow && widget.title === 'Minimum raw value',
+    (widget) => widget instanceof Adw.EntryRow && widget.title === 'Minimum Raw Value',
   );
   const maximum = findWidget(
     target,
-    (widget) => widget instanceof Adw.EntryRow && widget.title === 'Maximum raw value',
+    (widget) => widget instanceof Adw.EntryRow && widget.title === 'Maximum Raw Value',
   );
   if (findWidget(target, (widget) => widget instanceof Adw.SwitchRow))
     throw new Error('Calibration still asks for a verification switch');
   const apply = findWidget(
     target,
-    (widget) => widget instanceof Gtk.Button && widget.label === 'Apply limits',
+    (widget) => widget instanceof Gtk.Button && widget.label === 'Apply Limits',
   );
   minimum.text = '5';
   maximum.text = '4';
@@ -105,13 +105,13 @@ async function run() {
     );
   findWidget(
     otherGroup(),
-    (widget) => widget instanceof Gtk.Button && widget.label === 'Pause control',
+    (widget) => widget instanceof Gtk.Button && widget.label === 'Pause Control',
   ).emit('clicked');
   await waitForUi(
     () =>
       findWidget(
         otherGroup(),
-        (widget) => widget instanceof Adw.ActionRow && widget.title === 'Control paused',
+        (widget) => widget instanceof Adw.ActionRow && widget.title === 'Control Paused',
       ),
     'the Shell to report the other display as paused',
   );
@@ -137,7 +137,7 @@ async function run() {
     () =>
       findWidget(
         window,
-        (widget) => widget instanceof Adw.ActionRow && widget.title === 'Manual limits active',
+        (widget) => widget instanceof Adw.ActionRow && widget.title === 'Manual Limits Active',
       ),
     'configuration to reach the Shell',
   );

@@ -66,11 +66,11 @@ export function buildBrightnessCalibrationRow(
 function profileStatus(mode: BrightnessCalibrationTarget['mode']): string {
   switch (mode) {
     case 'paused':
-      return _('Control paused');
+      return _('Control Paused');
     case 'manual':
-      return _('Manual limits active');
+      return _('Manual Limits Active');
     case 'reported':
-      return _('Using reported range');
+      return _('Using Reported Range');
   }
 }
 
@@ -83,15 +83,15 @@ type SaveProfile = (target: BrightnessCalibrationTarget, profile: CalibrationPro
 class CalibrationTargetGroup {
   readonly group = new Adw.PreferencesGroup();
   private _status = new Adw.ActionRow({ use_markup: false });
-  private _reset = new Gtk.Button({ label: _('Use reported range'), valign: Gtk.Align.CENTER });
-  private _minimum = new Adw.EntryRow({ title: _('Minimum raw value'), use_markup: false });
-  private _maximum = new Adw.EntryRow({ title: _('Maximum raw value'), use_markup: false });
+  private _reset = new Gtk.Button({ label: _('Use Reported Range'), valign: Gtk.Align.CENTER });
+  private _minimum = new Adw.EntryRow({ title: _('Minimum Raw Value'), use_markup: false });
+  private _maximum = new Adw.EntryRow({ title: _('Maximum Raw Value'), use_markup: false });
   private _actions = new Adw.ActionRow({
-    title: _('Apply without changing brightness'),
+    title: _('Apply Without Changing Brightness'),
     use_markup: false,
   });
-  private _pause = new Gtk.Button({ label: _('Pause control') });
-  private _apply = new Gtk.Button({ label: _('Apply limits') });
+  private _pause = new Gtk.Button({ label: _('Pause Control') });
+  private _apply = new Gtk.Button({ label: _('Apply Limits') });
   // The limits last filled in from the Shell; an entry still showing them was not edited.
   private _shownMinimum = '';
   private _shownMaximum = '';
@@ -162,14 +162,14 @@ class BrightnessCalibrationDialog {
   private readonly _dialog: Adw.PreferencesDialog;
   private readonly _page = new Adw.PreferencesPage({ title: _('Monitor Calibration') });
   private readonly _status = new Adw.ActionRow({
-    title: _('Loading displays…'),
+    title: _('Loading Displays…'),
     use_markup: false,
   });
 
   constructor(private readonly _settings: Gio.Settings) {
     const refreshButton = new Gtk.Button({
       icon_name: 'view-refresh-symbolic',
-      tooltip_text: _('Refresh displays'),
+      tooltip_text: _('Refresh Displays'),
       valign: Gtk.Align.CENTER,
     });
     refreshButton.connect('clicked', () => void this._refresh());
@@ -229,8 +229,8 @@ class BrightnessCalibrationDialog {
 
       const [tuples] = reply.deepUnpack() as [BrightnessCalibrationTargetTuple[]];
       this._status.title = tuples.length
-        ? _('External displays')
-        : _('No external displays available');
+        ? _('External Displays')
+        : _('No External Displays Available');
       this._status.subtitle = _(
         'Enable External Display Brightness and wait for detection. Refresh if needed.',
       );
@@ -239,7 +239,7 @@ class BrightnessCalibrationDialog {
       if (request.is_cancelled()) return;
 
       this._showTargets([]);
-      this._status.title = _('Calibration unavailable');
+      this._status.title = _('Calibration Unavailable');
       this._status.subtitle = _(
         'Enable External Display Brightness, then refresh. Existing limits are not changed.',
       );
