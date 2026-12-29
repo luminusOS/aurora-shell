@@ -111,13 +111,13 @@
 
 // The Shell fills the buttons of the bar with a shadow
 #panel.aurora-glass .clock-display {
-  &:hover,
-  &:focus {
+  &:hover {
     .clock {
       box-shadow: inset 0 0 0 100px vars.$aurora-glass-button-bg;
     }
   }
 
+  &:focus,
   &:active,
   &:checked {
     .clock {
