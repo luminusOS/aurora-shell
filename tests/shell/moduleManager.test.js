@@ -17,6 +17,18 @@ import {
 } from './support/testUtils.js';
 import { TrayClient } from './support/trayClient.js';
 
+/** Parts of the modules that are off by default. */
+const OPTIONS = [
+  'clipboard-history-indicator',
+  'dock-intellihide',
+  'dock-window-previews',
+  'shell-background-effects-menu',
+  'shell-background-effects-notification',
+  'shell-background-effects-overview',
+  'shell-background-effects-switcher',
+  'shell-background-effects-window',
+];
+
 let listLeftovers = null;
 
 const listModules = () =>
@@ -112,6 +124,7 @@ export async function run() {
   await waitForExtension(EXTENSION_UUID);
   await ensureOverviewHidden();
   for (const key of listModules()) changeSettings({ [key]: false });
+  for (const key of OPTIONS) changeSettings({ [key]: true });
   await waitForLayout();
   new TrayClient({ IconName: 'face-smile-symbolic' }).registerWithEveryTray();
   listLeftovers = trackLeftovers();
