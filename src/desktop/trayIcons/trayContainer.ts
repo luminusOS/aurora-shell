@@ -45,8 +45,14 @@ export class TrayContainer extends PanelMenu.Button {
     private readonly _settings: SettingsManager,
   ) {
     super(0, _('Tray Icons'), true);
-    scope.onDispose(() => destroyPanelButton(this));
-    scope.onDispose(() => this._tooltip.destroy());
+    const box = new St.BoxLayout({ style_class: 'aurora-tray-container' });
+    box.add_child(this._chevron);
+    box.add_child(this._row);
+    this.add_child(box);
+    scope.onDispose(() => {
+      this._tooltip.destroy();
+      destroyPanelButton(this);
+    });
     this._collapseTimeout = createManagedTimeout(scope);
     this.accessible_role = Atk.Role.TOOL_BAR;
     // The focus goes to what is inside, which also has highlights of its own.
@@ -56,10 +62,6 @@ export class TrayContainer extends PanelMenu.Button {
     this._chevron.add_accessible_state(Atk.StateType.EXPANDABLE);
     this._arrow.set_pivot_point(0.5, 0.5);
     this._arrow.rotation_angle_z = 180;
-    const box = new St.BoxLayout({ style_class: 'aurora-tray-container' });
-    box.add_child(this._chevron);
-    box.add_child(this._row);
-    this.add_child(box);
 
     this._chevron.connect('clicked', () => {
       this._collapseTimeout.clear();

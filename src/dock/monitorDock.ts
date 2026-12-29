@@ -201,7 +201,6 @@ export class MonitorDock {
     const hotArea = new DockHotArea(this._scope, this.options.position, (source) =>
       this.dash.acceptsDrag(source),
     );
-    this._scope.onDispose(() => hotArea.destroy());
     hotArea.connectObject('triggered', () => this.reveal(), this);
     Main.layoutManager.addChrome(hotArea, { trackFullscreen: true });
     return hotArea;

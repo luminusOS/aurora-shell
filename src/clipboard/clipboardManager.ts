@@ -50,11 +50,9 @@ export class ClipboardManager implements ClipboardActions {
     this.store.connectObject('save-failed', () => this._warnAboutStorage(), this);
     scope.onDispose(() => this.store.disconnectObject(this));
 
-    this._monitor = new ClipboardMonitor(this.store, this.store.load());
-    scope.onDispose(() => this._monitor.destroy());
+    this._monitor = new ClipboardMonitor(scope, this.store, this.store.load());
     this._monitor.setPaused(incognito);
-    this._previews = new LinkPreviews(this.store, settings);
-    scope.onDispose(() => this._previews.destroy());
+    this._previews = new LinkPreviews(scope, this.store, settings);
 
     scope.onDispose(() => {
       this.panel?.destroy();

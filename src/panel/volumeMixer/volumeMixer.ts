@@ -26,9 +26,9 @@ export class VolumeMixer extends Module {
 
   private _attach(slider: OutputSlider): void {
     const { menu, _deviceSection: devices } = slider;
-    const panel = new VolumeMixerPanel();
     const applications = new PopupMenu.PopupMenuSection();
     this.scope.onDispose(() => applications.destroy());
+    const panel = new VolumeMixerPanel();
     applications.box.add_child(panel);
     applications.box.hide();
     menu.addMenuItem(applications, 0);

@@ -10,6 +10,7 @@ import {
   runClipboardScenarios,
 } from '../support/clipboard.js';
 import {
+  changeSettings,
   EXTENSION_UUID,
   waitForCondition,
   waitForExtension,
@@ -292,6 +293,19 @@ async function imagesAndTheirFilesStayTogether() {
   store.destroy();
 }
 
+async function nothingIsTriedWithoutTheModule() {
+  const { _log: log } = getClipboardManager().store;
+  const { _retry: retry } = log;
+  log._file = Gio.File.new_for_path('/dev/null/no-folder/log');
+  log.rewrite();
+  await waitForFrame(() => retry.active, 'the write that fails');
+
+  changeSettings({ 'module-clipboard-history': false });
+  const { active } = retry;
+  changeSettings({ 'module-clipboard-history': true });
+  if (active) throw new Error('The next try stays after the module');
+}
+
 async function inNewFolder(scenario) {
   folder = Gio.File.new_for_path(GLib.Dir.make_tmp('aurora-clipboard-XXXXXX'));
   try {
@@ -315,6 +329,7 @@ export async function run() {
       damagedLogLosesOnlyWhatIsDamaged,
       longLogIsWrittenAgain,
       imagesAndTheirFilesStayTogether,
+      nothingIsTriedWithoutTheModule,
     ],
     inNewFolder,
   );

@@ -77,11 +77,12 @@ function leaveNothing() {
 /** Another version of the Shell could make a module fail at any point while it starts. */
 async function leaveNothingWhenTheyFail() {
   const { prototype } = (await importAurora('core/lifecycleScope.js')).LifecycleScope;
-  const { connect } = prototype;
+  const { onDispose } = prototype;
   let countdown = 0;
-  prototype.connect = function (...args) {
-    if (--countdown === 0) throw new Error(`Planted at "${args[1]}"`);
-    return connect.apply(this, args);
+  // Whatever a module only hands over after it needed something else would stay.
+  prototype.onDispose = function (teardown) {
+    onDispose.call(this, teardown);
+    if (--countdown === 0) throw new Error('Planted');
   };
   try {
     await forEachModule((key) => {
@@ -93,7 +94,7 @@ async function leaveNothingWhenTheyFail() {
       countdown = 0;
     });
   } finally {
-    prototype.connect = connect;
+    prototype.onDispose = onDispose;
   }
 }
 

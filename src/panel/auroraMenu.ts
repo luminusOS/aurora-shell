@@ -157,10 +157,10 @@ function createRecentItems(
   scope: LifecycleScope,
   parent: PopupMenu.PopupMenu,
 ): PopupMenu.PopupSubMenuMenuItem {
-  const item = new PopupMenu.PopupSubMenuMenuItem(_('Recent Items'), true);
-  item.icon!.icon_name = 'document-open-recent-symbolic';
   const cancellable = new Gio.Cancellable();
   scope.onDispose(() => cancellable.cancel());
+  const item = new PopupMenu.PopupSubMenuMenuItem(_('Recent Items'), true);
+  item.icon!.icon_name = 'document-open-recent-symbolic';
 
   const update = async () => {
     const recent = await readRecentItems(RECENT_LIMIT, cancellable);
