@@ -42,6 +42,36 @@ function readLog() {
   return new globalThis.TextDecoder().decode(contents);
 }
 
+function damageLog() {
+  const output = folder.get_child('clipboard-history.log').append_to(0, null);
+  output.write('{"op":"add","id":"2","kind":"te', null);
+  output.close(null);
+}
+
+/** Runs something on a full disk, which has room for a new log only after the current one goes. */
+async function onFullDisk(callback) {
+  const log = folder.get_child('clipboard-history.log');
+  const before = readLog();
+  const failOnFullDisk = (finish) =>
+    function (result) {
+      const value = finish.call(this, result);
+      if (log.query_exists(null) && readLog() === before)
+        throw new Error('No space left on device');
+      return value;
+    };
+
+  const { append_to_finish: finishAppend } = Gio.File.prototype;
+  const { splice_finish: finishSplice } = Gio.OutputStream.prototype;
+  Gio.File.prototype.append_to_finish = failOnFullDisk(finishAppend);
+  Gio.OutputStream.prototype.splice_finish = failOnFullDisk(finishSplice);
+  try {
+    await callback();
+  } finally {
+    Gio.File.prototype.append_to_finish = finishAppend;
+    Gio.OutputStream.prototype.splice_finish = finishSplice;
+  }
+}
+
 function listImageFiles() {
   const children = folder
     .get_child('clipboard-media')
@@ -176,20 +206,36 @@ async function fullDiskKeepsTheOldLog() {
   let store = await openStore();
   store.addText('saved');
   store = await expectSaved(store, ['saved'], 'Reopening');
+  store.destroy();
+  damageLog();
   const before = readLog();
 
-  const { splice_finish: finishSplice } = Gio.OutputStream.prototype;
-  Gio.OutputStream.prototype.splice_finish = function (result) {
-    finishSplice.call(this, result);
-    throw new Error('No space left on device');
-  };
-  try {
-    store.clear();
+  await onFullDisk(async () => {
+    store = await openStore();
     await waitForFrame(() => store._log._retry.active, 'the write that fails');
-  } finally {
-    Gio.OutputStream.prototype.splice_finish = finishSplice;
-  }
+  });
   if (readLog() !== before) throw new Error('A write that failed replaced the log');
+  store.destroy();
+}
+
+async function removedTextsLeaveAFullDisk() {
+  let store = await openStore();
+  store.addText('pinned');
+  store.togglePin(store.search('')[0]);
+  for (const text of ['cleared', 'removed']) store.addText(text);
+  store = await expectSaved(store, ['pinned', 'removed', 'cleared'], 'Reopening');
+
+  await onFullDisk(async () => {
+    const { _retry: retry } = store._log;
+    store.remove(store.search('')[1]);
+    await waitForFrame(() => retry.active, 'the write that fails');
+    await waitForFrame(() => !retry.active, 'the next try');
+    store = await expectSaved(store, ['pinned', 'cleared'], 'Removing a text on a full disk');
+  });
+  await onFullDisk(async () => {
+    store.clear();
+    store = await expectSaved(store, ['pinned'], 'Clearing the history on a full disk');
+  });
   store.destroy();
 }
 
@@ -197,9 +243,7 @@ async function damagedLogLosesOnlyWhatIsDamaged() {
   let store = await openStore();
   store.addText('first');
   store = await expectSaved(store, ['first'], 'Reopening');
-  const output = folder.get_child('clipboard-history.log').append_to(0, null);
-  output.write('{"op":"add","id":"2","kind":"te', null);
-  output.close(null);
+  damageLog();
 
   store = await expectSaved(store, ['first'], 'An interrupted write');
   store.addText('second');
@@ -267,6 +311,7 @@ export async function run() {
       changesDuringWritesAreSavedOnce,
       failedWritesAreTriedAgain,
       fullDiskKeepsTheOldLog,
+      removedTextsLeaveAFullDisk,
       damagedLogLosesOnlyWhatIsDamaged,
       longLogIsWrittenAgain,
       imagesAndTheirFilesStayTogether,

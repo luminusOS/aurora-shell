@@ -35,6 +35,7 @@ export class ClipboardLogFile {
   private _operations = 0;
   private _pending = '';
   private _outdated = false;
+  private _mustForget = false;
   private _writing = false;
   private _failures = 0;
 
@@ -78,6 +79,11 @@ export class ClipboardLogFile {
     this._write();
   }
 
+  /** Tells that the next write leaves something out, which may not stay on the disk. */
+  forget(): void {
+    this._mustForget = true;
+  }
+
   destroy(): void {
     this._scope.dispose();
   }
@@ -100,6 +106,7 @@ export class ClipboardLogFile {
         else await this._appendToFile(operations);
       }
       this._failures = 0;
+      this._mustForget = false;
     } catch (error) {
       this._outdated = true;
       this._retryLater(error);
@@ -129,6 +136,18 @@ export class ClipboardLogFile {
   }
 
   private async _replaceFile(): Promise<void> {
+    try {
+      await this._writeNewFile();
+    } catch (error) {
+      if (!this._mustForget) throw error;
+
+      // On a full disk, this also makes room for the entries that are left.
+      GLib.unlink(this._file.get_path()!);
+      await this._writeNewFile();
+    }
+  }
+
+  private async _writeNewFile(): Promise<void> {
     const operations = encodeLog(this._entries.values());
     this._operations = operations.length;
     this._outdated = false;
