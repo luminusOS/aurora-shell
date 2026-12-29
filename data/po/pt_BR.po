@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aurora-shell\n"
 "Report-Msgid-Bugs-To: https://github.com/luminusOS/aurora-shell/issues\n"
-"POT-Creation-Date: 2026-12-28 22:17-0300\n"
+"POT-Creation-Date: 2026-12-29 02:40-0300\n"
 "PO-Revision-Date: 2026-07-16 09:20-0300\n"
 "Last-Translator: Aurora Shell Contributors\n"
 "Language-Team: Portuguese (Brazil)\n"
@@ -201,7 +201,7 @@ msgstr "%d linhas"
 
 #: dist/clipboard/clipboardHistory.manifest.js:8
 #: dist/clipboard/clipboardIndicator.js:18
-#: dist/clipboard/clipboardManager.js:124
+#: dist/clipboard/clipboardManager.js:122
 msgid "Clipboard History"
 msgstr "Histórico da área de transferência"
 
@@ -302,7 +302,7 @@ msgstr "Tente outra busca."
 msgid "Copy text, links, code, or images to see them here."
 msgstr "Copie textos, links, códigos ou imagens para vê-los aqui."
 
-#: dist/clipboard/clipboardManager.js:125
+#: dist/clipboard/clipboardManager.js:123
 msgid "Could not save clipboard history. Cleared items may remain on disk."
 msgstr ""
 "Não foi possível salvar o histórico da área de transferência. Itens limpos "
@@ -338,7 +338,7 @@ msgstr "Sair"
 msgid "Tray Icons"
 msgstr "Ícones da bandeja"
 
-#: dist/desktop/trayIcons/trayContainer.js:67
+#: dist/desktop/trayIcons/trayContainer.js:70
 msgid "Hidden Icons"
 msgstr "Ícones ocultos"
 
@@ -669,7 +669,7 @@ msgstr "Aplicativos"
 msgid "Extensions"
 msgstr "Extensões"
 
-#: dist/panel/auroraMenu.js:153
+#: dist/panel/auroraMenu.js:155
 msgid "Recent Items"
 msgstr "Itens recentes"
 
@@ -1334,21 +1334,28 @@ msgstr "Pressione um atalho…"
 msgid "Disabled"
 msgstr "Desativado"
 
-#: dist/preferences/settingsSearch.js:40
+#: dist/preferences/settingsSearch.js:61
+msgid "Search"
+msgstr "Pesquisar"
+
+#: dist/preferences/settingsSearch.js:63
 msgid "Search Settings"
 msgstr "Pesquisar configurações"
 
-#: dist/preferences/settingsSearch.js:44
+#: dist/preferences/settingsSearch.js:68 dist/preferences/settingsSearch.js:85
 msgid "No Results Found"
 msgstr "Nenhum resultado encontrado"
 
-#: dist/preferences/settingsSearch.js:45
+#: dist/preferences/settingsSearch.js:69
 msgid "Try a different search"
 msgstr "Tente uma pesquisa diferente"
 
-#: dist/preferences/sidebar.js:31
-msgid "Search"
-msgstr "Pesquisar"
+#: dist/preferences/settingsSearch.js:84
+#, javascript-format
+msgid "%d result"
+msgid_plural "%d results"
+msgstr[0] "%d resultado"
+msgstr[1] "%d resultados"
 
 #: dist/privacy/privacy.manifest.js:9
 msgid "Screen sharing privacy features"

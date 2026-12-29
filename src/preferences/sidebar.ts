@@ -3,7 +3,6 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import { getPage, SettingsSearch, type SearchableRow } from '~/preferences/settingsSearch.ts';
-import { gettext as _ } from '~/shared/i18n.ts';
 
 /** With less than this, the sidebar and the page take turns. */
 const NARROW = 'max-width: 640sp';
@@ -19,7 +18,6 @@ export function addSidebar(
   lastSection: string,
 ): void {
   const stack = window.visible_page!.get_ancestor(Adw.ViewStack.$gtype) as Adw.ViewStack;
-  (stack.get_parent() as Adw.ToolbarView).set_content(null);
   stack.get_page(stack.get_child_by_name(lastSection)!).starts_section = true;
 
   const pages = new Adw.ViewSwitcherSidebar({ stack });
@@ -27,7 +25,7 @@ export function addSidebar(
     window.visible_page = getPage(row);
     window.focus_visible = true;
     splitView.show_content = true;
-    showRow(row.widget);
+    showRow(window, row);
   });
   const lists = new Gtk.Stack();
   lists.add_child(pages);
@@ -42,7 +40,7 @@ export function addSidebar(
   sidebar.add_top_bar(header);
   sidebar.add_top_bar(search.bar);
   search.bar.set_key_capture_widget(sidebar);
-  const content = new Adw.ToolbarView({ content: stack });
+  const content = new Adw.ToolbarView();
   content.add_top_bar(new Adw.HeaderBar());
 
   const getTitle = (): string => stack.get_page(stack.visible_child!).title!;
@@ -58,20 +56,20 @@ export function addSidebar(
     splitView.show_content = true;
   });
 
-  const shortcuts = new Gtk.ShortcutController();
-  shortcuts.add_shortcut(
-    new Gtk.Shortcut({
-      trigger: Gtk.ShortcutTrigger.parse_string('<Control>f'),
-      action: Gtk.CallbackAction.new(() => {
-        if (window.visible_dialog) return false;
-        splitView.show_content = false;
-        search.button.active = true;
-        search.entry.grab_focus();
-        return true;
-      }),
-    }),
-  );
-  window.add_controller(shortcuts);
+  addShortcut(window, '<Control>f', () => {
+    if (window.visible_dialog) return false;
+
+    splitView.show_content = false;
+    search.button.active = true;
+    search.entry.grab_focus();
+    search.entry.select_region(0, -1);
+    return true;
+  });
+  // It would close the window. In the entry, it already ends the search.
+  addShortcut(search.results, 'Escape', () => {
+    search.button.active = false;
+    return true;
+  });
 
   const breakpoint = new Adw.Breakpoint({ condition: Adw.BreakpointCondition.parse(NARROW) });
   breakpoint.add_setter(splitView, 'collapsed', true as never);
@@ -80,17 +78,32 @@ export function addSidebar(
   window.add_breakpoint(breakpoint);
   window.set_size_request(360, 294);
   window.set_default_size(920, 680);
+
+  // If something fails before this, the Shell can still show the error in its window.
+  (stack.get_parent() as Adw.ToolbarView).set_content(null);
+  content.content = stack;
   (window.content as Adw.ToastOverlay).child = splitView;
 }
 
+function addShortcut(widget: Gtk.Widget, accelerator: string, activate: () => boolean): void {
+  const controller = new Gtk.ShortcutController();
+  controller.add_shortcut(
+    new Gtk.Shortcut({
+      trigger: Gtk.ShortcutTrigger.parse_string(accelerator),
+      action: Gtk.CallbackAction.new(activate),
+    }),
+  );
+  widget.add_controller(controller);
+}
+
 /** Opens the module that the row is in, and moves the page and the focus to the row. */
-function showRow(row: Gtk.Widget): void {
-  const expander = row.get_ancestor(Adw.ExpanderRow.$gtype) as Adw.ExpanderRow | null;
+function showRow(window: Adw.PreferencesWindow, { widget, revealedBy }: SearchableRow): void {
+  const expander = widget.get_ancestor(Adw.ExpanderRow.$gtype) as Adw.ExpanderRow | null;
   if (expander) expander.expanded = true;
 
-  const revealer = row.get_ancestor(Gtk.Revealer.$gtype) as Gtk.Revealer | null;
+  const revealer = widget.get_ancestor(Gtk.Revealer.$gtype) as Gtk.Revealer | null;
   let isOpen = false;
-  (expander || row).add_tick_callback(() => {
+  window.add_tick_callback(() => {
     // The page only has its new size a frame after the module opens.
     if (!isOpen) {
       isOpen = !revealer || revealer.child_revealed === revealer.reveal_child;
@@ -98,10 +111,14 @@ function showRow(row: Gtk.Widget): void {
     }
 
     // The options of a module that is off stay out of sight.
-    const target = row.get_mapped() || !expander ? row : expander;
+    const target = [widget, revealedBy, expander].find((row) => row?.get_mapped());
+    if (!target) return GLib.SOURCE_REMOVE;
+
     target.grab_focus();
-    // The page follows the focus by itself, but not to a row that already had it.
-    (target.get_ancestor(Gtk.Viewport.$gtype) as Gtk.Viewport).scroll_to(target, null);
+    // The page follows the focus by itself, but not to a row that already had it. An open module
+    // can be taller than the page, so go to the row with its title, which has the focus.
+    const place = target === expander ? window.focus_widget! : target;
+    (target.get_ancestor(Gtk.Viewport.$gtype) as Gtk.Viewport).scroll_to(place, null);
     return GLib.SOURCE_REMOVE;
   });
 }

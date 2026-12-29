@@ -41,6 +41,14 @@ const findAll = (type) => walk(window).filter((widget) => widget instanceof type
 const getItems = (model) =>
   Array.from({ length: model.get_n_items() }, (_, i) => model.get_item(i));
 
+function press(widget, accelerator) {
+  getItems(widget.observe_controllers())
+    .filter((controller) => controller instanceof Gtk.ShortcutController)
+    .flatMap(getItems)
+    .filter(({ trigger }) => trigger.to_string() === accelerator)
+    .some(({ action }) => action.activate(Gtk.ShortcutActionFlags.EXCLUSIVE, widget, null));
+}
+
 /** Waits until the window shows what the last changes made of it. */
 async function settle(frames = 5) {
   const { promise, resolve } = Promise.withResolvers();
@@ -60,23 +68,50 @@ function checkPages() {
   check(names === [...getSections().map(({ id }) => id), 'about'].join(), `The pages are ${names}`);
   for (const { title, icon_name: iconName } of pages)
     check(icons.has_icon(iconName), `The page ${title} has no icon`);
-  const { subtitle } = findRow('Website');
-  check(subtitle === 'aurora.luminusos.org', `The website is ${subtitle}`);
+
+  check(findRow('Clipboard History').expanded, 'A module that is alone in its page starts closed');
+  check(!findRow('Tray Icons').expanded, 'A module among others starts open');
+}
+
+function checkLinks() {
+  const repository = 'https://github.com/luminusOS/aurora-shell';
+  let opened = '';
+  Gtk.UriLauncher.prototype.launch = function () {
+    opened = this.uri;
+  };
+  for (const [title, uri] of [
+    ['Website', 'https://aurora.luminusos.org'],
+    ['Source Code', repository],
+    ['Report an Issue', `${repository}/issues`],
+  ]) {
+    findRow(title).emit('activated');
+    check(opened === uri, `“${title}” opens ${opened}`);
+  }
 }
 
 async function checkSearch() {
   const [entry] = findAll(Gtk.SearchEntry);
+  const [bar] = findAll(Gtk.SearchBar);
   const results = findAll(Adw.Sidebar).find(({ placeholder }) => placeholder);
   const items = getItems(results.items);
+  const { subtitle: module } = items.find(({ title }) => title === 'Glass Opacity');
+  check(module === 'Frosted Glass', `“Glass Opacity” is an option of “${module}”`);
+  check(bar.get_key_capture_widget(), 'Typing in the sidebar does not start a search');
   const getFound = () =>
     items.filter((item) => results.filter.match(item)).map(({ title }) => title);
-  for (const [text, titles] of [
-    ['  DÓCK size ', ['Maximum Icon Size']],
-    ['frosted opacity', ['Glass Opacity']],
-    ['nothing like this', []],
+  press(window, '<Control>f');
+  let announced = '';
+  entry.announce = (message) => (announced = message);
+  for (const [text, titles, message] of [
+    ['  DÓCK size ', ['Maximum Icon Size'], '1 result'],
+    ['frosted opacity', ['Glass Opacity'], '1 result'],
+    ['screenshots search', ['Web search engine'], '1 result'],
+    ['intellihide features', ['Dock'], '1 result'],
+    ['nothing like this', [], 'No Results Found'],
   ]) {
     entry.text = text;
     entry.emit('search-changed');
+    check(announced === message, `“${text}” tells a screen reader “${announced}”`);
     check(getFound().join() === titles.join(), `“${text}” finds ${getFound().join()}`);
     check(results.get_mapped(), `“${text}” shows no results`);
   }
@@ -97,13 +132,22 @@ async function checkSearch() {
     );
     await checkFocus(title, ...expected);
   };
+  entry.text = 'glass';
+  entry.emit('search-changed');
+  check(results.selected === Gtk.INVALID_LIST_POSITION, 'A result looks open before it is');
   entry.text = 'weave';
   entry.emit('activate');
+  check(results.selected_item?.title === 'Icon Weave', 'Enter does not mark the first result');
   await checkFocus('Icon Weave');
+  check(window.focus_visible, 'Nothing shows which row the search found');
+  await open('Dock');
   await open('Icon Hover and Press Effects');
   await open('Custom Menu Commands');
-  // The options of a module that is off stay out of sight.
+  // The options of a module that is off stay out of sight, and so do those of another style.
   await open('Frost Thickness', 'Frosted Glass');
+  settings.set_boolean('module-shell-background-effects', true);
+  await open('Frost Thickness', 'Style');
+  settings.reset('module-shell-background-effects');
 
   // With animations, the page grows to its new size while the module opens.
   findRow('Aurora Menu').expanded = false;
@@ -114,9 +158,11 @@ async function checkSearch() {
   await open('Custom Menu Commands', undefined, 60);
   gtkSettings.gtk_enable_animations = false;
 
-  entry.text = '';
-  entry.emit('search-changed');
-  check(!results.get_mapped(), 'The results stay without a search');
+  press(results, 'Escape');
+  check(
+    !results.get_mapped() && entry.text === '',
+    'Escape in the results does not end the search',
+  );
 }
 
 async function checkNarrowWindow() {
@@ -127,29 +173,28 @@ async function checkNarrowWindow() {
   check(view.collapsed, `A window of ${window.get_width()} pixels shows two columns`);
   check(pages.mode === Adw.SidebarMode.PAGE, 'The narrow window shows the list of a wide one');
 
+  view.show_content = false;
   window.visible_page_name = 'privacy';
   check(view.show_content && view.content.title === 'Privacy', 'The new page does not show');
-  const shortcuts = getItems(window.observe_controllers())
-    .filter((controller) => controller instanceof Gtk.ShortcutController)
-    .flatMap(getItems)
-    .filter(({ trigger }) => trigger.to_string() === '<Control>f');
-  const checkShortcut = async () => {
-    shortcuts.some(({ action }) =>
-      action.activate(Gtk.ShortcutActionFlags.EXCLUSIVE, window, null),
-    );
+  const checkShortcut = async (text) => {
+    press(window, '<Control>f');
     await settle();
-    const isSearching = window.focus_widget?.get_ancestor(Gtk.SearchEntry);
-    check(!view.show_content && isSearching, 'Ctrl+F does not start a search');
+    const entry = window.focus_widget?.get_ancestor(Gtk.SearchEntry);
+    check(!view.show_content && entry, 'Ctrl+F does not start a search');
+    const [, start, end] = entry.get_selection_bounds();
+    check(entry.text.slice(start, end) === text, `Ctrl+F does not select “${text}”`);
   };
-  await checkShortcut();
+  await checkShortcut('');
 
   pages.emit('activated');
   check(view.show_content, 'The page that was already there does not show');
   window.set_default_size(920, 680);
   await settle();
   check(!view.collapsed, `A window of ${window.get_width()} pixels shows one column`);
+  find(window, Gtk.SearchEntry, 'placeholder_text', 'Search Settings').text = 'dock';
   findRow('Privacy Panel').grab_focus();
-  await checkShortcut();
+  await checkShortcut('dock');
+  findAll(Gtk.SearchBar)[0].search_mode_enabled = false;
 }
 
 function checkModules() {
@@ -259,6 +304,8 @@ function checkCommands() {
   const row = findRow('Custom Menu Commands');
   click('Manage Commands', row);
   const manager = window.visible_dialog;
+  press(window, '<Control>f');
+  check(!findAll(Gtk.SearchBar)[0].search_mode_enabled, 'Ctrl+F searches behind a dialog');
   check(find(manager, Adw.ActionRow, 'title', 'No commands yet'), 'An empty list says nothing');
 
   const fill = (name, command) => {
@@ -332,6 +379,7 @@ try {
     });
   });
   checkPages();
+  checkLinks();
   await checkSearch();
   await checkNarrowWindow();
   checkRows();

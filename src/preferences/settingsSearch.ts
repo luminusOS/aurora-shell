@@ -1,8 +1,9 @@
 import Adw from 'gi://Adw';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 
-import { gettext as _ } from '~/shared/i18n.ts';
+import { gettext as _, ngettext } from '~/shared/i18n.ts';
 
 /** A row that the search finds. */
 export type SearchableRow = {
@@ -11,6 +12,8 @@ export type SearchableRow = {
   subtitle: string;
   /** The title of the module that this is an option of. */
   module?: string;
+  /** The option that decides whether this one shows. */
+  revealedBy?: Gtk.Widget;
 };
 
 export function getPage({ widget }: SearchableRow): Adw.PreferencesPage {
@@ -54,7 +57,9 @@ export class SettingsSearch {
         this.results.append(section);
       }
       const { title, module = '' } = row;
-      sections.get(page)!.append(new Adw.SidebarItem({ title, subtitle: module }));
+      // A long title does not fit.
+      const tooltip = GLib.markup_escape_text(title, -1);
+      sections.get(page)!.append(new Adw.SidebarItem({ title, subtitle: module, tooltip }));
     }
     this.results.connect('activated', (_results, index) => open(_rows[index]!));
 
@@ -65,13 +70,21 @@ export class SettingsSearch {
     const search = (): void => {
       this._words = fold(this.entry.text).split(/\s+/).filter(Boolean);
       filter.changed(Gtk.FilterChange.DIFFERENT);
+      // None of the new results is open yet.
+      this.results.selected = Gtk.INVALID_LIST_POSITION;
     };
-    this.entry.connect('search-changed', search);
+    this.entry.connect('search-changed', () => {
+      search();
+      if (this.isActive) this._announce();
+    });
     this.entry.connect('activate', () => {
       // The entry waits a moment before it tells about a change.
       search();
-      const first = this._rows.find((row) => this._matches(row));
-      if (first && this.isActive) open(first);
+      const first = _rows.findIndex((row) => this._matches(row));
+      if (first < 0 || !this.isActive) return;
+
+      this.results.selected = first;
+      open(_rows[first]!);
     });
 
     this.bar.connect_entry(this.entry);
@@ -87,8 +100,19 @@ export class SettingsSearch {
     return this._words.length > 0;
   }
 
-  private _matches({ title, subtitle, module = '' }: SearchableRow): boolean {
-    const text = fold(`${title} ${subtitle} ${module}`);
+  /** Tells screen readers what everyone else sees in the list. */
+  private _announce(): void {
+    const { length } = this._rows.filter((row) => this._matches(row));
+    const message =
+      length > 0
+        ? ngettext('%d result', '%d results', length).replace('%d', String(length))
+        : _('No Results Found');
+    this.entry.announce(message, Gtk.AccessibleAnnouncementPriority.MEDIUM);
+  }
+
+  private _matches(row: SearchableRow): boolean {
+    const { title, subtitle, module = '' } = row;
+    const text = fold(`${title} ${subtitle} ${module} ${getPage(row).title}`);
     return this._words.every((word) => text.includes(word));
   }
 }

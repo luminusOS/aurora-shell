@@ -47,12 +47,24 @@ function buildModuleRow(
   }
 
   const expander = new Adw.ExpanderRow({ title, subtitle, show_enable_switch: true });
+  // The switch has the name of the row, which would be made of the texts of all its options.
+  expander.update_property([Gtk.AccessibleProperty.LABEL], [title]);
   settings.bind(key, expander, 'enable-expansion', Gio.SettingsBindFlags.DEFAULT);
   rows.push({ widget: expander, title, subtitle });
+  const widgets = new Map<string, Gtk.Widget>();
   for (const option of options) {
-    const row = buildOptionRow(option, settings);
-    expander.add_row(row);
-    rows.push({ widget: row, title: option.title, subtitle: option.subtitle, module: title });
+    const widget = buildOptionRow(option, settings);
+    expander.add_row(widget);
+    if ('key' in option) widgets.set(option.key, widget);
+    const row: SearchableRow = {
+      widget,
+      title: option.title,
+      subtitle: option.subtitle,
+      module: title,
+    };
+    if (option.type === 'slider' && option.visibleWhen)
+      row.revealedBy = widgets.get(option.visibleWhen.setting)!;
+    rows.push(row);
   }
   return expander;
 }
