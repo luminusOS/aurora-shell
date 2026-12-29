@@ -29,24 +29,32 @@ async function readTexture(texture) {
   };
 }
 
+/** Reads what a monitor shows, without painting it again. Takes positions in the stage. */
+export async function readView(view) {
+  const source = view.get_framebuffer();
+  const [width, height] = [source.get_width(), source.get_height()];
+  const texture = Cogl.Texture2D.new_with_size(source.get_context(), width, height);
+  const target = Cogl.Offscreen.new_with_texture(texture);
+  target.allocate();
+  source.blit(target, 0, 0, 0, 0, width, height);
+
+  const { layout } = view;
+  const scale = view.get_scale();
+  const readPixel = await readTexture(texture);
+  return (x, y) => readPixel((x - layout.x) * scale, (y - layout.y) * scale);
+}
+
 /**
  * Makes a change and reads the first frame after it, as the monitor shows it.
  *
- * `pixel` takes a position in the stage. `clip` is what the frame repainted, or null when that was
- * everything.
+ * `clip` is what the frame repainted, or null when that was everything.
  */
 export async function readFrame(view, change = () => global.stage.queue_redraw()) {
   let frame = null;
   const id = global.stage.connect_after('paint-view', (_stage, paintedView, clip) => {
     if (frame || paintedView !== view) return;
-    const source = view.get_framebuffer();
-    const [width, height] = [source.get_width(), source.get_height()];
-    const texture = Cogl.Texture2D.new_with_size(source.get_context(), width, height);
-    const target = Cogl.Offscreen.new_with_texture(texture);
-    target.allocate();
-    source.blit(target, 0, 0, 0, 0, width, height);
     // The stage frees the region after the signal.
-    frame = { texture, clip: clip && clip.copy() };
+    frame = { pixel: readView(view), clip: clip && clip.copy() };
   });
   try {
     change();
@@ -58,14 +66,7 @@ export async function readFrame(view, change = () => global.stage.queue_redraw()
   } finally {
     global.stage.disconnect(id);
   }
-
-  const { layout } = view;
-  const scale = view.get_scale();
-  const readPixel = await readTexture(frame.texture);
-  return {
-    clip: frame.clip,
-    pixel: (x, y) => readPixel((x - layout.x) * scale, (y - layout.y) * scale),
-  };
+  return { clip: frame.clip, pixel: await frame.pixel };
 }
 
 /** Reads a screenshot of the whole stage, by position in the stage. */

@@ -157,7 +157,7 @@ export function waitForFrame(evaluate, description) {
   return waitForCondition({
     evaluate: () => {
       const value = evaluate();
-      if (!value) void waitForIdle().then(() => global.stage.queue_redraw());
+      if (!value) void waitForIdle().then(() => global.stage.schedule_update());
       return value;
     },
     signals: [[global.stage, 'after-update']],
@@ -172,7 +172,7 @@ export function waitForLayout() {
       global.stage.disconnect(id);
       resolve();
     });
-    global.stage.queue_redraw();
+    global.stage.schedule_update();
   });
 }
 

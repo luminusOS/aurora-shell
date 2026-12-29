@@ -20,6 +20,7 @@ import {
   runGlassScenarios,
   showBanner,
   showOsd,
+  waitForRest,
 } from '../support/material.js';
 import {
   changeSettings,
@@ -257,12 +258,7 @@ async function showsTheWorkspaceThatIsBehindIt() {
   expect(during > 5, `The blur followed the animation with only ${during} copies`);
   expect(captures.count > during, 'The blur still shows the animation');
 
-  let quietFrames = 0;
-  await waitForFrame(() => {
-    quietFrames = captures.count === 0 ? quietFrames + 1 : 0;
-    captures.count = 0;
-    return quietFrames === 5;
-  }, 'the glass to rest after the animation');
+  await waitForRest('after the animation');
 
   Main.wm.actionMoveWorkspace(manager.get_workspace_by_index(0));
   await waitForFrame(() => !isSwitching(), 'the first workspace');

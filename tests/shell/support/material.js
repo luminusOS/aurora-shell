@@ -15,7 +15,7 @@ import {
   waitForFrame,
   waitForLayout,
 } from './testUtils.js';
-import { readFrame } from './viewPixels.js';
+import { readFrame, readView } from './viewPixels.js';
 
 const GLASS_EVERYWHERE = {
   'module-theme-changer': false,
@@ -118,9 +118,7 @@ export function findAllGlass(root = global.stage) {
 }
 
 /** Reads many points of the shapes that a monitor shows. */
-async function readShapes(view, shapes, callback) {
-  const { layout } = view;
-  const { pixel } = await readFrame(view, callback);
+function readShapes({ layout }, shapes, pixel) {
   return shapes.flatMap((shape) => {
     const extents = shape.get_transformed_extents();
     const [x, y] = [extents.get_x(), extents.get_y()];
@@ -132,14 +130,27 @@ async function readShapes(view, shapes, callback) {
   });
 }
 
-/** Fails if a new copy would change what the glass of these surfaces shows. */
+/** Waits for a few frames in which nothing is painted, which restless glass would prevent. */
+export async function waitForRest(situation) {
+  let quietFrames = 0;
+  const id = global.stage.connect('paint-view', () => (quietFrames = -1));
+  try {
+    await waitForFrame(() => ++quietFrames >= 10, `the Shell to rest ${situation}`);
+  } finally {
+    global.stage.disconnect(id);
+  }
+}
+
+/** Fails if a new copy would change what the glass of these surfaces shows once the Shell rests. */
 export async function expectFreshGlass(surfaces, situation) {
+  await waitForRest(situation);
   const shapes = surfaces.map(({ shape }) => shape);
   for (const view of global.stage.peek_stage_views()) {
-    const shown = await readShapes(view, shapes);
-    const fresh = await readShapes(view, shapes, () => {
+    const shown = readShapes(view, shapes, await readView(view));
+    const { pixel } = await readFrame(view, () => {
       for (const { target } of surfaces) findGlass(target)._request.invalidate();
     });
+    const fresh = readShapes(view, shapes, pixel);
     const isFresh = shown.every((level, index) => Math.abs(level - fresh[index]) <= 1);
     expect(isFresh, `The glass shows ${shown} instead of ${fresh} ${situation}`);
   }

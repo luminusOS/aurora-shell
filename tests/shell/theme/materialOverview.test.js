@@ -1,6 +1,9 @@
+import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { State } from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import { setMonitorScales } from '../support/displayConfig.js';
 import { FAVORITE, getDocks } from '../support/dock.js';
@@ -9,6 +12,8 @@ import {
   expectFreshGlass,
   getOverviewWallpapers,
   runGlassScenarios,
+  showBanner,
+  waitForRest,
 } from '../support/material.js';
 import {
   changeSettings,
@@ -195,16 +200,33 @@ async function followsTheColorsOfTheOverview() {
 async function followsTheWindowsUntilTheyRest() {
   const [first] = [await openWindow(LARGE), await openWindow(LARGE)];
   await change(() => overview.show());
-  const captures = await countCaptures();
-  await waitForTiming(500, 'negative check: a still overview needs no new copies');
-  // The end of the animation may cause a few, but restless glass makes them in every frame.
-  expect(captures.count < 10, `The glass made ${captures.count} copies of a still overview`);
+  await waitForRest('above windows');
 
   first.delete(global.get_current_time());
   await waitForTiming(1200, 'delay: the Shell rearranges the other windows after 750 ms');
   await expectFreshGlass(getSurfaces(), 'after a window closed');
   await change(() => overview.hide());
   await closeWindows();
+}
+
+/** Each copy of a notification repaints a part of the top bar, and the other way round. */
+async function restsAfterAChangeBehindANotification() {
+  const spot = new Clutter.Actor({ x: 640, y: 180, width: 20, height: 20 });
+  const parent = new Clutter.Actor();
+  parent.add_child(spot);
+  layoutManager.overviewGroup.add_child(parent);
+  await change(() => overview.show());
+  const { source } = await showBanner();
+  const isShown = () => Main.messageTray._notificationState === State.SHOWN;
+  await waitForFrame(isShown, 'the notification');
+  await waitForRest('with a notification');
+
+  spot.background_color = new Cogl.Color({ red: 255, alpha: 255 });
+  await waitForRest('after a change behind the notification');
+  expect(isShown(), 'The Shell only rested once the notification was gone');
+  source.destroy();
+  parent.destroy();
+  await change(() => overview.hide());
 }
 
 /** Gives the desktop a plain color, and waits until the previous wallpaper fades away. */
@@ -230,6 +252,7 @@ export async function run() {
       refreshesTheGlassAboveIt,
       followsTheColorsOfTheOverview,
       followsTheWindowsUntilTheyRest,
+      restsAfterAChangeBehindANotification,
     ],
     { 'dock-show-in-overview': true, 'dock-show-on-all-monitors': true },
   );
