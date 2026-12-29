@@ -14,8 +14,7 @@ import type { LifecycleScope } from '~/core/lifecycleScope.ts';
  * this class asks for and then grants once.
  */
 export class MaterialCaptureRequest {
-  /** Views whose next paint includes the region of any glass because of a request. */
-  private static readonly _requestedViews = new WeakSet<Clutter.StageView>();
+  private static readonly _all = new Set<MaterialCaptureRequest>();
 
   private _view: Clutter.StageView | null = null;
   private _region: Mtk.Rectangle | null = null;
@@ -27,11 +26,13 @@ export class MaterialCaptureRequest {
   private _suspicious = false;
   /** Whether the current frame accepts no more damage. */
   private _isPainting = false;
-  /** How much of the region the current frame repaints. */
-  private _repainted = Mtk.RegionOverlap.OUT;
 
   constructor(scope: LifecycleScope) {
-    scope.onDispose(() => global.stage.disconnectObject(this));
+    MaterialCaptureRequest._all.add(this);
+    scope.onDispose(() => {
+      MaterialCaptureRequest._all.delete(this);
+      global.stage.disconnectObject(this);
+    });
     global.stage.connectObject(
       'before-update',
       (_stage: Clutter.Stage, view: Clutter.StageView) => {
@@ -46,9 +47,7 @@ export class MaterialCaptureRequest {
         this._inspect(view, clip),
       'after-update',
       (_stage: Clutter.Stage, view: Clutter.StageView) => {
-        MaterialCaptureRequest._requestedViews.delete(view);
         this._isPainting = false;
-        this._repainted = Mtk.RegionOverlap.OUT;
         if (view !== this._view || !this._granted) return;
 
         // Clutter skips transparent actors, and an effect or a clone paints them somewhere else.
@@ -79,7 +78,6 @@ export class MaterialCaptureRequest {
 
     this._granted = true;
     this._missed = false;
-    MaterialCaptureRequest._requestedViews.add(this._view);
     // Not on the stage, because Clutter 51 transforms the clip of the stage itself twice.
     Main.uiGroup.queue_redraw_with_clip(this._region);
   }
@@ -87,14 +85,6 @@ export class MaterialCaptureRequest {
   /** Asks for a copy if it turns out that the next frame repaints something in the region. */
   invalidateIfRepainted(): void {
     this._suspicious = true;
-  }
-
-  /** Asks for another copy because of what this frame paints, unless some glass made it do so. */
-  invalidateAfterPaint(): void {
-    if (this._granted || this._repainted === Mtk.RegionOverlap.OUT) return;
-    if (this._view && MaterialCaptureRequest._requestedViews.has(this._view)) return;
-
-    this.invalidate();
   }
 
   /** Returns the pixels of the framebuffer to copy, if this paint may read them. */
@@ -118,12 +108,20 @@ export class MaterialCaptureRequest {
   private _inspect(view: Clutter.StageView, clip: Mtk.Region | null): void {
     if (view !== this._view || !this._region) return;
 
-    const { IN, PART } = Mtk.RegionOverlap;
-    this._repainted = clip ? clip.contains_rectangle(this._region) : IN;
-    if (!this._suspicious) return;
-
+    // Nothing tells about all that may change in the overview, such as its colors.
+    const isOverview = Main.overview.visible;
+    const isSuspicious = this._suspicious || isOverview;
     this._suspicious = false;
-    if (this._repainted === IN) this._granted = true;
-    else if (this._repainted === PART) this.invalidate();
+    if (!isSuspicious || this._granted) return;
+
+    const { IN, PART } = Mtk.RegionOverlap;
+    const repainted = clip ? clip.contains_rectangle(this._region) : IN;
+    if (repainted === IN) this._granted = true;
+    if (repainted !== PART) return;
+
+    // There, each glass takes the copy of another one for a change behind it. Taking turns, they
+    // could keep the Shell awake, so all of them make their copies in the same frame.
+    for (const request of isOverview ? MaterialCaptureRequest._all : [this])
+      if (request._view === view) request.invalidate();
   }
 }

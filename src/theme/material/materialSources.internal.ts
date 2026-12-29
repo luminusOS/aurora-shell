@@ -9,10 +9,14 @@ import { MonitorGroup } from 'resource:///org/gnome/shell/ui/workspaceAnimation.
 import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import type { MaterialCaptureRequest } from '~/theme/material/materialCaptureRequest.internal.ts';
 
-/** What moves or fades the pictures of the windows that the overview shows on every monitor. */
+/**
+ * What moves or fades the pictures of the windows that the overview shows on every monitor. Without
+ * them, the copies would only follow the frame that shows the change.
+ */
 function getOverviewMovers(): (St.Adjustment | St.Widget)[] {
   const { controls } = Main.overview._overview;
-  return [controls._stateAdjustment, controls._workspaceAdjustment, controls._searchController];
+  // The last one fades away for the results of a search.
+  return [controls._stateAdjustment, controls._workspaceAdjustment, controls._workspacesDisplay];
 }
 
 /** Asks for a new copy when what is behind the glass changes in a region of the screen. */
@@ -119,10 +123,7 @@ export class MaterialSources {
 
   private _update(source: Clutter.Actor): void {
     // Clutter maps a hidden window for as long as it paints a clone, such as those of the overview.
-    if (source.is_in_clone_paint()) {
-      this._request.invalidateAfterPaint();
-      return;
-    }
+    if (source.is_in_clone_paint()) return;
 
     const wasVisible = this._sources.get(source);
     const visible = this._isVisible(source);

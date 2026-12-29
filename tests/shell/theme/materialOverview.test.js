@@ -179,6 +179,18 @@ async function refreshesTheGlassAboveIt() {
   showWorkspace(0);
 }
 
+/** Without windows, the glass has only the overview itself behind it. */
+async function followsTheColorsOfTheOverview() {
+  await useVariant('dark');
+  await change(() => overview.show());
+  for (const variant of ['light', 'dark']) {
+    await useVariant(variant);
+    await waitForTiming(1500, 'animation: the wallpaper of the other variant fades away');
+    await expectFreshGlass(getSurfaces(), `with the ${variant} colors`);
+  }
+  await change(() => overview.hide());
+}
+
 /** The overview shows clones of the windows, which only their painting announces. */
 async function followsTheWindowsUntilTheyRest() {
   const [first] = [await openWindow(LARGE), await openWindow(LARGE)];
@@ -216,6 +228,7 @@ export async function run() {
       coversEachMonitor,
       followsTheScaleOfTheTheme,
       refreshesTheGlassAboveIt,
+      followsTheColorsOfTheOverview,
       followsTheWindowsUntilTheyRest,
     ],
     { 'dock-show-in-overview': true, 'dock-show-on-all-monitors': true },
