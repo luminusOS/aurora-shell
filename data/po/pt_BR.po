@@ -138,7 +138,7 @@ msgid "Show annotation tools when the screenshot interface opens"
 msgstr "Mostra ferramentas de anotação ao abrir a interface de captura de tela"
 
 #: dist/capture/captureTools.manifest.js:13
-msgid "Optical character recognition"
+msgid "Optical Character Recognition"
 msgstr "Reconhecimento óptico de caracteres"
 
 #: dist/capture/captureTools.manifest.js:14
@@ -147,7 +147,7 @@ msgstr ""
 "Mostra uma ação local de OCR com Tesseract ao lado do controle do ponteiro"
 
 #: dist/capture/captureTools.manifest.js:19
-msgid "OCR languages"
+msgid "OCR Languages"
 msgstr "Idiomas do OCR"
 
 #: dist/capture/captureTools.manifest.js:20
@@ -158,7 +158,7 @@ msgstr ""
 "idioma do sistema"
 
 #: dist/capture/captureTools.manifest.js:25
-msgid "Web search engine"
+msgid "Web Search Engine"
 msgstr "Mecanismo de pesquisa na web"
 
 #: dist/capture/captureTools.manifest.js:26
@@ -687,7 +687,7 @@ msgstr "Não foi possível iniciar o comando selecionado."
 
 #: dist/panel/auroraMenu.js:184 dist/panel/auroraMenu.manifest.js:8
 msgid "Aurora Menu"
-msgstr "Aurora Menu"
+msgstr "Menu Aurora"
 
 #: dist/panel/auroraMenu.manifest.js:9
 msgid "Aurora panel menu with recent items and useful shortcuts"
@@ -802,7 +802,7 @@ msgid ""
 "Shows battery level and animated icons in the Bluetooth Quick Settings panel"
 msgstr ""
 "Mostra o nível da bateria e ícones animados no painel de Configurações "
-"Rápidas do Bluetooth"
+"rápidas do Bluetooth"
 
 #: dist/panel/clock/calendarReminders/calendarAlerts.js:39
 msgid "Calendar reminder"
@@ -936,7 +936,7 @@ msgstr ""
 #: dist/panel/externalBrightness/externalBrightness.manifest.js:17
 #: dist/preferences/brightnessCalibration.js:145
 #: dist/preferences/brightnessCalibration.js:168
-msgid "Monitor calibration"
+msgid "Monitor Calibration"
 msgstr "Calibração de monitores"
 
 #: dist/panel/externalBrightness/externalBrightness.manifest.js:18

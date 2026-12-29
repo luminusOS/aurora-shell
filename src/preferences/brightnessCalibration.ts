@@ -160,7 +160,7 @@ class BrightnessCalibrationDialog {
   private _request = new Gio.Cancellable();
   private _groups: CalibrationTargetGroup[] = [];
   private readonly _dialog: Adw.PreferencesDialog;
-  private readonly _page = new Adw.PreferencesPage({ title: _('Monitor calibration') });
+  private readonly _page = new Adw.PreferencesPage({ title: _('Monitor Calibration') });
   private readonly _status = new Adw.ActionRow({
     title: _('Loading displays…'),
     use_markup: false,
@@ -183,7 +183,7 @@ class BrightnessCalibrationDialog {
     summary.add(this._status);
     this._page.add(summary);
     this._dialog = new Adw.PreferencesDialog({
-      title: _('Monitor calibration'),
+      title: _('Monitor Calibration'),
       content_width: 600,
       content_height: 640,
     });

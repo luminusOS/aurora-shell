@@ -15,7 +15,7 @@ const page = new Adw.PreferencesPage();
 const group = new Adw.PreferencesGroup();
 const settings = new Gio.Settings({ schema_id: 'org.gnome.shell.extensions.aurora-shell' });
 group.add(
-  buildBrightnessCalibrationRow('Monitor calibration', 'Configure raw DDC limits', settings),
+  buildBrightnessCalibrationRow('Monitor Calibration', 'Configure raw DDC limits', settings),
 );
 page.add(group);
 window.add(page);

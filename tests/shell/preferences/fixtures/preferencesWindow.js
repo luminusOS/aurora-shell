@@ -105,7 +105,7 @@ async function checkSearch() {
   for (const [text, titles, message] of [
     ['  DÓCK size ', ['Maximum Icon Size'], '1 result'],
     ['frosted opacity', ['Glass Opacity'], '1 result'],
-    ['screenshots search', ['Web search engine'], '1 result'],
+    ['screenshots search', ['Web Search Engine'], '1 result'],
     ['intellihide features', ['Dock'], '1 result'],
     ['nothing like this', [], 'No Results Found'],
   ]) {

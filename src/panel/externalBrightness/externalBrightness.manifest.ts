@@ -14,7 +14,7 @@ export const manifest: ModuleManifest = {
   options: [
     {
       type: 'brightness-calibration',
-      title: _('Monitor calibration'),
+      title: _('Monitor Calibration'),
       subtitle: _('Configure raw DDC limits or pause individual external displays'),
     },
   ],
