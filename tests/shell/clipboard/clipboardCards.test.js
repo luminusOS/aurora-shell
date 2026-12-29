@@ -190,6 +190,18 @@ async function linksShowTheirPreviews() {
   expect(width === 56 && height === 56, `The thumbnail has ${width}x${height} px`);
 }
 
+async function buttonsLeaveTheStartOfATitle() {
+  const { store } = getClipboardManager();
+  const text = 'https://example.com/';
+  const panel = await openPanel(text);
+  store.setPreview(await waitForEntry(text), { title: HEBREW, description: '' });
+  const card = getCard(text);
+  panel._list.select(card);
+  await waitForLayout();
+  const { left } = getGaps(card, card._buttons);
+  expect(left === 0, `The buttons are ${left} px away from the end of a title in Hebrew`);
+}
+
 async function imagesFillTheirCards() {
   copyImage(createImage(0x3366ccff));
   const { filePath } = await waitForEntry('Image');
@@ -267,6 +279,7 @@ export async function run() {
     textsStartAwayFromTheButtons,
     codeShowsItsFirstLines,
     linksShowTheirPreviews,
+    buttonsLeaveTheStartOfATitle,
     imagesFillTheirCards,
     cardsAndButtonsHaveNames,
     pinnedCardsKeepTheirPin,

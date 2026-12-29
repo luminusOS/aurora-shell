@@ -76,7 +76,7 @@ export class ClipboardItem extends St.Button {
     this.set_child(card);
     // The buttons cover the end of the text, which may not be in the language of the Shell.
     const { LTR, RTL } = Clutter.TextDirection;
-    const isRightToLeft = Pango.find_base_dir(entry.text, -1) === Pango.Direction.RTL;
+    const isRightToLeft = Pango.find_base_dir(getName(entry), -1) === Pango.Direction.RTL;
     card.text_direction = isRightToLeft ? RTL : LTR;
 
     this.connect('clicked', () => _actions.activate(entry));
