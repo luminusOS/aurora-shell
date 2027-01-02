@@ -5,6 +5,7 @@ export const manifest: ModuleManifest = {
   key: 'theme-changer',
   settingsKey: 'module-theme-changer',
   section: 'appearance',
+  group: 'color-scheme',
   title: _('Theme Changer'),
   subtitle: _('Monitors and synchronizes GNOME color scheme'),
 };

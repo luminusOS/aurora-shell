@@ -5,6 +5,7 @@ export const manifest: ModuleManifest = {
   key: 'calendar-reminders',
   settingsKey: 'module-calendar-reminders',
   section: 'top-bar',
+  group: 'clock',
   title: _('Calendar Reminders'),
   subtitle: _('Shows upcoming events next to the clock and notifies calendar reminders'),
   options: [

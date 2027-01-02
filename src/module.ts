@@ -19,7 +19,13 @@ export type ModuleRuntimePolicy = {
 
 type Setting = { key: string };
 type Range = { min: number; max: number };
-type Choice = { value: string; title: string };
+type Choice = { value: string; title: string; illustration?: string };
+
+export type PreferenceGroupMetadata = {
+  id: string;
+  title: string;
+  description?: string;
+};
 
 /** What the preferences need to know for each type of option. */
 type OptionDetails = {
@@ -42,6 +48,7 @@ export type OptionOf<Type extends OptionType> = {
   type: Type;
   title: string;
   subtitle: string;
+  group?: string;
 } & OptionDetails[Type];
 
 export type ModuleOption = { [Type in OptionType]: OptionOf<Type> }[OptionType];
@@ -50,6 +57,9 @@ export type ModuleManifest = {
   key: string;
   settingsKey: string;
   section: string;
+  group?: string;
+  layout?: 'sections';
+  optionGroups?: PreferenceGroupMetadata[];
   title: string;
   subtitle: string;
   options?: ModuleOption[];

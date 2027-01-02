@@ -6,13 +6,18 @@ import Gtk from 'gi://Gtk';
 import type { ModuleOption, OptionOf } from '~/module.ts';
 import { buildBrightnessCalibrationRow } from '~/preferences/brightnessCalibration.ts';
 import { buildCommandListRow } from '~/preferences/commandListEditor.ts';
+import { buildVisualSelectRow, type IllustrationContext } from '~/preferences/illustrations.ts';
 import { gettext as _ } from '~/shared/i18n.ts';
 
 const { DEFAULT } = Gio.SettingsBindFlags;
 const ICONS_PER_ROW = 6;
 
 /** Builds the row that shows and changes the setting of an option. */
-export function buildOptionRow(option: ModuleOption, settings: Gio.Settings): Gtk.Widget {
+export function buildOptionRow(
+  option: ModuleOption,
+  settings: Gio.Settings,
+  illustrations?: IllustrationContext,
+): Gtk.Widget {
   const { title, subtitle } = option;
   switch (option.type) {
     case 'switch': {
@@ -30,6 +35,8 @@ export function buildOptionRow(option: ModuleOption, settings: Gio.Settings): Gt
     case 'slider':
       return buildSliderRow(option, settings);
     case 'select':
+      if (illustrations && option.choices.every((choice) => choice.illustration))
+        return buildVisualSelectRow(option, settings, illustrations);
       return buildSelectRow(option, settings);
     case 'icon-select':
       return buildIconSelectRow(option, settings);

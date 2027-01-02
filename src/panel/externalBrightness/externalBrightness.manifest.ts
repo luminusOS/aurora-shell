@@ -5,6 +5,7 @@ export const manifest: ModuleManifest = {
   key: 'external-brightness',
   settingsKey: 'module-external-brightness',
   section: 'quick-settings',
+  group: 'media-display',
   title: _('External Display Brightness'),
   subtitle: _(
     'Combine built-in and external display brightness in one Quick Settings control. Requires DDC/CI and ddcutil-service',

@@ -5,6 +5,7 @@ export const manifest: ModuleManifest = {
   key: 'volume-mixer',
   settingsKey: 'module-volume-mixer',
   section: 'quick-settings',
+  group: 'media-display',
   title: _('Volume Mixer'),
   subtitle: _('Per-application volume control in Quick Settings'),
   options: [

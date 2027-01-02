@@ -4,8 +4,10 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
+import { runGtkScript } from '../support/gtkProcess.js';
 import {
   EXTENSION_UUID,
+  expect,
   getAuroraSettings,
   waitForCondition,
   waitForExtension,
@@ -117,6 +119,15 @@ export async function run() {
 
   await exerciseDock(runAction, describe);
   Scripting.scriptEvent('dockToolPassed');
+
+  const sidebarScript = Gio.File.new_for_uri(import.meta.url)
+    .get_parent()
+    .resolve_relative_path('fixtures/devPreferencesSidebar.js');
+  const sidebarOutput = await runGtkScript(sidebarScript, [extension.path], {
+    GSETTINGS_BACKEND: 'memory',
+    LC_ALL: 'C.UTF-8',
+  });
+  expect(sidebarOutput.includes('DEV_SIDEBAR_PASS'), sidebarOutput);
 }
 
 let _extensionEnabled = false;
