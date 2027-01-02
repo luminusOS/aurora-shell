@@ -33,7 +33,7 @@ const KEYS = [
 ];
 const RECENT_FILE = GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']);
 
-const settings = getAuroraSettings();
+let settings;
 const appSystem = Shell.AppSystem.get_default();
 const { launch_default_for_uri: launchUri } = Gio.AppInfo;
 
@@ -124,6 +124,19 @@ async function runsCommands() {
   });
   expect(output === 'old|argument', `The old command gets ${output}`);
 
+  const file = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'aurora-menu']);
+  const script = `sh -c 'printf "%s|%s" "$NAME" "$1" > ${file}.part; mv ${file}.part ${file}' sh`;
+  settings.set_string('aurora-menu-app-store-command', `NAME=store ${script} bazaar`);
+  openMenu();
+  activate('Software');
+  await waitForFrame(
+    () => GLib.file_test(file, GLib.FileTest.EXISTS),
+    'the software command to run',
+  );
+  const storeOutput = Shell.get_file_contents_utf8_sync(file);
+  GLib.unlink(file);
+  expect(storeOutput === 'store|bazaar', `The software command gets ${storeOutput}`);
+
   setCustomItem('aurora-missing-program');
   openMenu();
   activate('Command');
@@ -199,6 +212,11 @@ async function opensApplications() {
   expectToOpen('Extensions', 'com.mattjakeman.ExtensionManager.desktop');
   installed.push('org.gnome.Extensions.desktop');
   expectToOpen('Extensions', 'org.gnome.Extensions.desktop');
+
+  installed = ['org.gnome.Software.desktop'];
+  expectToOpen('Software', 'org.gnome.Software.desktop');
+  installed.push('io.github.kolunmi.Bazaar.desktop');
+  expectToOpen('Software', 'io.github.kolunmi.Bazaar.desktop');
 }
 
 async function changesThePanel() {
@@ -237,6 +255,7 @@ async function letsNotificationsShowAgain() {
 
 export async function run() {
   await waitForExtension(EXTENSION_UUID);
+  settings = getAuroraSettings();
   await runScenarios(
     [
       showsTheChosenItems,

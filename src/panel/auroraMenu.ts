@@ -34,6 +34,7 @@ const MENU_ICONS: Record<string, string> = {
   luminus: 'luminus-os-symbolic',
 };
 const EXTENSION_APPS = ['org.gnome.Extensions.desktop', 'com.mattjakeman.ExtensionManager.desktop'];
+const SOFTWARE_APPS = ['io.github.kolunmi.Bazaar.desktop', 'org.gnome.Software.desktop'];
 
 /** Adds a menu of shortcuts to the start of the panel. */
 export class AuroraMenu extends Module {
@@ -107,8 +108,14 @@ export class AuroraMenu extends Module {
       _('Software'),
       'system-software-install-symbolic',
       () => {
-        const command = settings.getString(APP_STORE_COMMAND_KEY).trim() || 'gnome-software';
-        runCommandLine(parseCustomCommandLine(command)!);
+        const command = settings.getString(APP_STORE_COMMAND_KEY).trim();
+        if (!command) {
+          openApp(...SOFTWARE_APPS);
+          return;
+        }
+        const parsed = parseCustomCommandLine(command);
+        if (!parsed) throw new Error(`Invalid software command: ${command}`);
+        runCommandLine(parsed);
       },
     );
     addAction('aurora-menu-show-extensions', _('Extensions'), 'application-x-addon-symbolic', () =>
