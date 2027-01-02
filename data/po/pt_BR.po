@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aurora-shell\n"
 "Report-Msgid-Bugs-To: https://github.com/luminusOS/aurora-shell/issues\n"
-"POT-Creation-Date: 2026-12-29 02:40-0300\n"
+"POT-Creation-Date: 2026-12-31 18:38-0300\n"
 "PO-Revision-Date: 2026-07-16 09:20-0300\n"
 "Last-Translator: Aurora Shell Contributors\n"
 "Language-Team: Portuguese (Brazil)\n"
@@ -129,51 +129,55 @@ msgstr "Cor da anotação"
 msgid "Annotation width"
 msgstr "Espessura da anotação"
 
-#: dist/capture/captureTools.manifest.js:8
+#: dist/capture/captureTools.manifest.js:9
+msgid "Text Recognition"
+msgstr "Reconhecimento de texto"
+
+#: dist/capture/captureTools.manifest.js:10
 msgid "Capture Tools"
 msgstr "Ferramentas de captura"
 
-#: dist/capture/captureTools.manifest.js:9
+#: dist/capture/captureTools.manifest.js:11
 msgid "Show annotation tools when the screenshot interface opens"
 msgstr "Mostra ferramentas de anotação ao abrir a interface de captura de tela"
 
-#: dist/capture/captureTools.manifest.js:13
+#: dist/capture/captureTools.manifest.js:16
 msgid "Optical Character Recognition"
 msgstr "Reconhecimento óptico de caracteres"
 
-#: dist/capture/captureTools.manifest.js:14
+#: dist/capture/captureTools.manifest.js:17
 msgid "Show a local Tesseract OCR action beside the pointer control"
 msgstr ""
 "Mostra uma ação local de OCR com Tesseract ao lado do controle do ponteiro"
 
-#: dist/capture/captureTools.manifest.js:19
+#: dist/capture/captureTools.manifest.js:23
 msgid "OCR Languages"
 msgstr "Idiomas do OCR"
 
-#: dist/capture/captureTools.manifest.js:20
+#: dist/capture/captureTools.manifest.js:24
 msgid ""
 "Tesseract language codes separated by +; leave empty for system language"
 msgstr ""
 "Códigos de idioma do Tesseract separados por +; deixe vazio para usar o "
 "idioma do sistema"
 
-#: dist/capture/captureTools.manifest.js:25
+#: dist/capture/captureTools.manifest.js:30
 msgid "Web Search Engine"
 msgstr "Mecanismo de pesquisa na web"
 
-#: dist/capture/captureTools.manifest.js:26
+#: dist/capture/captureTools.manifest.js:31
 msgid "Choose the service used to search recognized text"
 msgstr "Escolha o serviço usado para pesquisar o texto reconhecido"
 
-#: dist/capture/captureTools.manifest.js:29
+#: dist/capture/captureTools.manifest.js:34
 msgid "Google"
 msgstr "Google"
 
-#: dist/capture/captureTools.manifest.js:30
+#: dist/capture/captureTools.manifest.js:35
 msgid "DuckDuckGo"
 msgstr "DuckDuckGo"
 
-#: dist/capture/captureTools.manifest.js:31
+#: dist/capture/captureTools.manifest.js:36
 msgid "Bing"
 msgstr "Bing"
 
@@ -199,29 +203,46 @@ msgstr "Cancelar"
 msgid "%d lines"
 msgstr "%d linhas"
 
-#: dist/clipboard/clipboardHistory.manifest.js:8
+#: dist/clipboard/clipboardHistory.manifest.js:10
+msgid "Access and History"
+msgstr "Acesso e histórico"
+
+#: dist/clipboard/clipboardHistory.manifest.js:11
+msgid "Behavior and Previews"
+msgstr "Comportamento e prévias"
+
+#: dist/clipboard/clipboardHistory.manifest.js:13
 #: dist/clipboard/clipboardIndicator.js:18
 #: dist/clipboard/clipboardManager.js:122
 msgid "Clipboard History"
 msgstr "Histórico da área de transferência"
 
-#: dist/clipboard/clipboardHistory.manifest.js:9
+#: dist/clipboard/clipboardHistory.manifest.js:14
 msgid "Browse copied text and images"
 msgstr "Consultar textos e imagens copiados"
 
-#: dist/clipboard/clipboardHistory.manifest.js:13
+#: dist/clipboard/clipboardHistory.manifest.js:19
 msgid "Show Panel Indicator"
 msgstr "Mostrar indicador no painel"
 
-#: dist/clipboard/clipboardHistory.manifest.js:14
+#: dist/clipboard/clipboardHistory.manifest.js:20
 msgid "Open clipboard history from the top bar"
 msgstr "Abrir o histórico da área de transferência pela barra superior"
 
-#: dist/clipboard/clipboardHistory.manifest.js:19
+#: dist/clipboard/clipboardHistory.manifest.js:26
+msgid "Open Shortcut"
+msgstr "Atalho para abrir"
+
+#: dist/clipboard/clipboardHistory.manifest.js:27
+msgid "Keyboard shortcut to open the clipboard history panel"
+msgstr ""
+"Atalho de teclado para abrir o painel do histórico da área de transferência"
+
+#: dist/clipboard/clipboardHistory.manifest.js:33
 msgid "Remember History Between Sessions"
 msgstr "Lembrar histórico entre sessões"
 
-#: dist/clipboard/clipboardHistory.manifest.js:21
+#: dist/clipboard/clipboardHistory.manifest.js:35
 msgid ""
 "When off, use a separate session history. Previously saved items return when "
 "you turn this on."
@@ -229,38 +250,29 @@ msgstr ""
 "Quando desativado, usa um histórico separado para a sessão. Os itens salvos "
 "anteriormente voltam ao ativar esta opção."
 
-#: dist/clipboard/clipboardHistory.manifest.js:27
-msgid "Link Previews"
-msgstr "Prévias de links"
-
-#: dist/clipboard/clipboardHistory.manifest.js:29
-msgid ""
-"Visit copied HTTPS links to load titles, descriptions, and images. Sites and "
-"image hosts will see your visits."
-msgstr ""
-"Visitar links HTTPS copiados para carregar títulos, descrições e imagens. Os "
-"sites e servidores de imagens verão suas visitas."
-
-#: dist/clipboard/clipboardHistory.manifest.js:35
-msgid "Open Shortcut"
-msgstr "Atalho para abrir"
-
-#: dist/clipboard/clipboardHistory.manifest.js:36
-msgid "Keyboard shortcut to open the clipboard history panel"
-msgstr ""
-"Atalho de teclado para abrir o painel do histórico da área de transferência"
-
-#: dist/clipboard/clipboardHistory.manifest.js:41
+#: dist/clipboard/clipboardHistory.manifest.js:42
 msgid "Paste Automatically"
 msgstr "Colar automaticamente"
 
-#: dist/clipboard/clipboardHistory.manifest.js:43
+#: dist/clipboard/clipboardHistory.manifest.js:44
 msgid ""
 "Insert the selected text into the previously focused input. Warning: "
 "requires an active Wayland field that supports text-input-v3"
 msgstr ""
 "Insere o texto selecionado no campo que estava em foco anteriormente. "
 "Atenção: requer um campo Wayland ativo compatível com text-input-v3"
+
+#: dist/clipboard/clipboardHistory.manifest.js:51
+msgid "Link Previews"
+msgstr "Prévias de links"
+
+#: dist/clipboard/clipboardHistory.manifest.js:53
+msgid ""
+"Visit copied HTTPS links to load titles, descriptions, and images. Sites and "
+"image hosts will see your visits."
+msgstr ""
+"Visitar links HTTPS copiados para carregar títulos, descrições e imagens. Os "
+"sites e servidores de imagens verão suas visitas."
 
 #: dist/clipboard/clipboardItem.js:33 dist/clipboard/clipboardItem.js:133
 msgid "Unpin"
@@ -334,7 +346,7 @@ msgid "Quit"
 msgstr "Sair"
 
 #: dist/desktop/trayIcons/trayContainer.js:17
-#: dist/desktop/trayIcons/trayIcons.manifest.js:8
+#: dist/desktop/trayIcons/trayIcons.manifest.js:9
 msgid "Tray Icons"
 msgstr "Ícones da bandeja"
 
@@ -342,70 +354,70 @@ msgstr "Ícones da bandeja"
 msgid "Hidden Icons"
 msgstr "Ícones ocultos"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:9
+#: dist/desktop/trayIcons/trayIcons.manifest.js:10
 msgid "System tray with SNI and background app icons"
 msgstr "Bandeja do sistema com ícones SNI e de aplicativos em segundo plano"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:14
+#: dist/desktop/trayIcons/trayIcons.manifest.js:15
 msgid "Visible Icon Limit"
 msgstr "Limite de ícones visíveis"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:15
+#: dist/desktop/trayIcons/trayIcons.manifest.js:16
 msgid "Maximum number of icons shown before the expand button appears"
 msgstr "Número máximo de ícones exibidos antes de aparecer o botão de expansão"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:22
+#: dist/desktop/trayIcons/trayIcons.manifest.js:23
 msgid "Icon Size"
 msgstr "Tamanho do ícone"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:23
+#: dist/desktop/trayIcons/trayIcons.manifest.js:24
 msgid "Tray icon size in pixels (14–24)"
 msgstr "Tamanho do ícone da bandeja em pixels (14–24)"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:30
+#: dist/desktop/trayIcons/trayIcons.manifest.js:31
 msgid "Attention Auto-Collapse (seconds)"
 msgstr "Recolhimento automático de atenção (segundos)"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:31
+#: dist/desktop/trayIcons/trayIcons.manifest.js:32
 msgid "Seconds before the tray collapses after a notification icon appears"
 msgstr ""
 "Segundos até a bandeja ser recolhida após aparecer um ícone de notificação"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:38
+#: dist/desktop/trayIcons/trayIcons.manifest.js:39
 msgid "Hide Background App When Tray Icon Present"
 msgstr "Ocultar aplicativo em segundo plano quando houver ícone na bandeja"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:39
+#: dist/desktop/trayIcons/trayIcons.manifest.js:40
 msgid "Remove the background app icon when the same app has an SNI tray icon"
 msgstr ""
 "Remove o ícone do aplicativo em segundo plano quando o mesmo aplicativo "
 "tiver um ícone SNI na bandeja"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:44
+#: dist/desktop/trayIcons/trayIcons.manifest.js:45
 msgid "Hide Background Apps from Quick Settings"
 msgstr "Ocultar aplicativos em segundo plano das Configurações rápidas"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:45
+#: dist/desktop/trayIcons/trayIcons.manifest.js:46
 msgid "Hide the Background Apps section from the Quick Settings dropdown"
 msgstr ""
 "Oculta a seção Aplicativos em segundo plano do menu suspenso de "
 "Configurações rápidas"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:50
+#: dist/desktop/trayIcons/trayIcons.manifest.js:51
 msgid "Recolor Symbolic Tray Icons"
 msgstr "Recolorir ícones simbólicos da bandeja"
 
-#: dist/desktop/trayIcons/trayIcons.manifest.js:51
+#: dist/desktop/trayIcons/trayIcons.manifest.js:52
 msgid "Automatically recolor monochrome SNI icons to match the panel theme"
 msgstr ""
 "Recolore automaticamente ícones SNI monocromáticos para corresponder ao tema "
 "do painel"
 
-#: dist/desktop/wiggleCursor/wiggleCursor.manifest.js:8
+#: dist/desktop/wiggleCursor/wiggleCursor.manifest.js:9
 msgid "Wiggle Cursor"
 msgstr "Ampliar cursor ao agitar"
 
-#: dist/desktop/wiggleCursor/wiggleCursor.manifest.js:9
+#: dist/desktop/wiggleCursor/wiggleCursor.manifest.js:10
 msgid "Shake the mouse to enlarge the pointer"
 msgstr "Agite o mouse para ampliar o ponteiro"
 
@@ -417,7 +429,7 @@ msgstr "Ferramentas de desenvolvedor"
 msgid "GNOME Shell"
 msgstr "GNOME Shell"
 
-#: dist/dev/generalDevTool.js:21
+#: dist/dev/generalDevTool.js:21 dist/moduleCatalog.js:52
 msgid "Session"
 msgstr "Sessão"
 
@@ -447,50 +459,104 @@ msgstr ""
 "Inicie a sessão de desenvolvimento com AURORA_DEVTOOLS=1 e clique em "
 "Atualizar."
 
-#: dist/dock/dashWindowPreviews.js:216
+#: dist/dock/dashWindowPreviews.js:190
+#, javascript-format
+msgid "%d window"
+msgid_plural "%d windows"
+msgstr[0] "%d janela"
+msgstr[1] "%d janelas"
+
+#: dist/dock/dashWindowPreviews.js:323
 msgid "Close"
 msgstr "Fechar"
 
-#: dist/dock/dock.manifest.js:8 dist/moduleCatalog.js:31
-#: dist/theme/shellBackgroundEffects.manifest.js:50
+#: dist/dock/dock.manifest.js:10
+msgid "Position and Size"
+msgstr "Posição e tamanho"
+
+#: dist/dock/dock.manifest.js:11
+msgid "Visibility"
+msgstr "Visibilidade"
+
+#: dist/dock/dock.manifest.js:12
+msgid "Items and Previews"
+msgstr "Itens e prévias"
+
+#: dist/dock/dock.manifest.js:13
+msgid "Motion"
+msgstr "Movimento"
+
+#: dist/dock/dock.manifest.js:15 dist/moduleCatalog.js:31
+#: dist/theme/shellBackgroundEffects.manifest.js:61
 msgid "Dock"
 msgstr "Dock"
 
-#: dist/dock/dock.manifest.js:9
+#: dist/dock/dock.manifest.js:16
 msgid "Custom dock with auto-hide and intellihide features"
 msgstr "Dock personalizado com ocultação automática e inteligente"
 
-#: dist/dock/dock.manifest.js:13
+#: dist/dock/dock.manifest.js:21
+msgid "Dock Position"
+msgstr "Posição do dock"
+
+#: dist/dock/dock.manifest.js:22
+msgid "Screen edge where the dock appears"
+msgstr "Borda da tela onde o dock aparece"
+
+#: dist/dock/dock.manifest.js:25
+msgid "Left"
+msgstr "Esquerda"
+
+#: dist/dock/dock.manifest.js:26
+msgid "Bottom"
+msgstr "Inferior"
+
+#: dist/dock/dock.manifest.js:27
+msgid "Right"
+msgstr "Direita"
+
+#: dist/dock/dock.manifest.js:33
+msgid "Maximum Icon Size"
+msgstr "Tamanho máximo dos ícones"
+
+#: dist/dock/dock.manifest.js:35
+msgid ""
+"Maximum dock icon size in pixels (16–64); shrinks automatically when needed"
+msgstr ""
+"Tamanho máximo dos ícones da dock em pixels (16–64); reduz automaticamente "
+"quando necessário"
+
+#: dist/dock/dock.manifest.js:45
 msgid "Always Show Dock"
 msgstr "Sempre mostrar dock"
 
-#: dist/dock/dock.manifest.js:14
+#: dist/dock/dock.manifest.js:46
 msgid ""
 "Keep dock permanently visible and shrink windows so they never overlap it"
 msgstr ""
 "Mantém o dock sempre visível e reduz as janelas para que nunca o sobreponham"
 
-#: dist/dock/dock.manifest.js:19
+#: dist/dock/dock.manifest.js:52
 msgid "Intelligent Auto-Hide Dock"
 msgstr "Ocultação inteligente do dock"
 
-#: dist/dock/dock.manifest.js:20
+#: dist/dock/dock.manifest.js:53
 msgid "Keep the dock visible until a window overlaps it"
 msgstr "Mantém o dock visível até que uma janela sobreponha seu espaço"
 
-#: dist/dock/dock.manifest.js:25
+#: dist/dock/dock.manifest.js:59
 msgid "Show Dock in Overview"
 msgstr "Mostrar dock na visão geral"
 
-#: dist/dock/dock.manifest.js:26
+#: dist/dock/dock.manifest.js:60
 msgid "Keep the dock visible in the window picker and app grid"
 msgstr "Manter o dock visível no seletor de janelas e na grade de aplicativos"
 
-#: dist/dock/dock.manifest.js:31
+#: dist/dock/dock.manifest.js:66
 msgid "Show Dock on All Monitors"
 msgstr "Mostrar dock em todos os monitores"
 
-#: dist/dock/dock.manifest.js:33
+#: dist/dock/dock.manifest.js:68
 msgid ""
 "Create a separate dock on each monitor with a free edge in the dock "
 "direction; otherwise, the primary dock shows all workspace apps"
@@ -499,91 +565,60 @@ msgstr ""
 "caso contrário, o dock principal mostra todos os aplicativos do espaço de "
 "trabalho"
 
-#: dist/dock/dock.manifest.js:39
-msgid "Dock Position"
-msgstr "Posição do dock"
-
-#: dist/dock/dock.manifest.js:40
-msgid "Screen edge where the dock appears"
-msgstr "Borda da tela onde o dock aparece"
-
-#: dist/dock/dock.manifest.js:43
-msgid "Bottom"
-msgstr "Inferior"
-
-#: dist/dock/dock.manifest.js:44
-msgid "Left"
-msgstr "Esquerda"
-
-#: dist/dock/dock.manifest.js:45
-msgid "Right"
-msgstr "Direita"
-
-#: dist/dock/dock.manifest.js:50
-msgid "Maximum Icon Size"
-msgstr "Tamanho máximo dos ícones"
-
-#: dist/dock/dock.manifest.js:52
-msgid ""
-"Maximum dock icon size in pixels (16–64); shrinks automatically when needed"
-msgstr ""
-"Tamanho máximo dos ícones da dock em pixels (16–64); reduz automaticamente "
-"quando necessário"
-
-#: dist/dock/dock.manifest.js:61
+#: dist/dock/dock.manifest.js:75
 msgid "Show Trash Icon"
 msgstr "Mostrar ícone da lixeira"
 
-#: dist/dock/dock.manifest.js:62
+#: dist/dock/dock.manifest.js:76
 msgid "Show a trash can in the dock; click to open it, right-click to empty it"
 msgstr ""
 "Mostra uma lixeira no dock; clique para abri-la e clique com o botão direito "
 "para esvaziá-la"
 
-#: dist/dock/dock.manifest.js:67
+#: dist/dock/dock.manifest.js:82
 msgid "Show External Storage"
 msgstr "Mostrar armazenamento externo"
 
-#: dist/dock/dock.manifest.js:68
+#: dist/dock/dock.manifest.js:83
 msgid "Show removable drives in the dock when they are connected"
 msgstr "Mostra unidades removíveis no dock quando estão conectadas"
 
-#: dist/dock/dock.manifest.js:73
+#: dist/dock/dock.manifest.js:89
 msgid "Window Previews"
 msgstr "Pré-visualizações de janelas"
 
-#: dist/dock/dock.manifest.js:74
+#: dist/dock/dock.manifest.js:90
 msgid ""
 "Show live previews and window actions when hovering over running applications"
 msgstr ""
 "Mostra pré-visualizações ao vivo e ações de janela ao passar o mouse sobre "
 "aplicativos em execução"
 
-#: dist/dock/dock.manifest.js:79
+#: dist/dock/dock.manifest.js:96
 msgid "Icon Hover and Press Effects"
 msgstr "Efeitos ao passar o mouse e pressionar o ícone"
 
-#: dist/dock/dock.manifest.js:80
+#: dist/dock/dock.manifest.js:97
 msgid "Animate dock icons on hover and click"
 msgstr "Anima os ícones do dock ao passar o mouse e clicar"
 
-#: dist/dock/dock.manifest.js:85
+#: dist/dock/dock.manifest.js:103
 msgid "Effect Intensity"
 msgstr "Intensidade do efeito"
 
-#: dist/dock/dock.manifest.js:86
+#: dist/dock/dock.manifest.js:104
 msgid "How strong the hover and press effects are"
 msgstr "Define a intensidade dos efeitos ao passar o mouse e pressionar"
 
-#: dist/dock/dock.manifest.js:89
+#: dist/dock/dock.manifest.js:107
 msgid "Subtle"
 msgstr "Sutil"
 
-#: dist/dock/dock.manifest.js:90
+#: dist/dock/dock.manifest.js:108
 msgid "Balanced"
 msgstr "Equilibrado"
 
-#: dist/dock/dock.manifest.js:91
+#: dist/dock/dock.manifest.js:109
 msgid "Expressive"
 msgstr "Expressivo"
 
@@ -617,187 +652,235 @@ msgstr "Lixeira"
 msgid "Empty Trash"
 msgstr "Esvaziar lixeira"
 
-#: dist/moduleCatalog.js:32 dist/theme/shellBackgroundEffects.manifest.js:44
+#: dist/moduleCatalog.js:34 dist/theme/shellBackgroundEffects.manifest.js:54
 msgid "Top Bar"
 msgstr "Barra superior"
 
-#: dist/moduleCatalog.js:35
+#: dist/moduleCatalog.js:38
+msgid "Menu"
+msgstr "Menu"
+
+#: dist/moduleCatalog.js:39
+msgid "Clock and Calendar"
+msgstr "Relógio e calendário"
+
+#: dist/moduleCatalog.js:40
+msgid "System Tray"
+msgstr "Bandeja do sistema"
+
+#: dist/moduleCatalog.js:41
+msgid "Status Indicators"
+msgstr "Indicadores de status"
+
+#: dist/moduleCatalog.js:46
 msgid "Quick Settings"
 msgstr "Configurações rápidas"
 
-#: dist/moduleCatalog.js:40
+#: dist/moduleCatalog.js:50
+msgid "Audio and Display"
+msgstr "Áudio e tela"
+
+#: dist/moduleCatalog.js:51
+msgid "Devices and Network"
+msgstr "Dispositivos e rede"
+
+#: dist/moduleCatalog.js:57
 msgid "Appearance"
 msgstr "Aparência"
 
-#: dist/moduleCatalog.js:45
+#: dist/moduleCatalog.js:61 dist/theme/shellBackgroundEffects.manifest.js:19
+msgid "Frosted Glass"
+msgstr "Vidro fosco"
+
+#: dist/moduleCatalog.js:64
+msgid "Color Scheme"
+msgstr "Esquema de cores"
+
+#: dist/moduleCatalog.js:67
+msgid "Icons"
+msgstr "Ícones"
+
+#: dist/moduleCatalog.js:72
 msgid "Behavior"
 msgstr "Comportamento"
 
-#: dist/moduleCatalog.js:48
+#: dist/moduleCatalog.js:76
+msgid "Windows and Overview"
+msgstr "Janelas e visão geral"
+
+#: dist/moduleCatalog.js:77
+msgid "Pointer and Indicators"
+msgstr "Ponteiro e indicadores"
+
+#: dist/moduleCatalog.js:82
 msgid "Screenshots"
 msgstr "Capturas de tela"
 
-#: dist/moduleCatalog.js:49
+#: dist/moduleCatalog.js:89
 msgid "Clipboard"
 msgstr "Área de transferência"
 
-#: dist/moduleCatalog.js:50 dist/privacy/privacy.manifest.js:8
+#: dist/moduleCatalog.js:95 dist/privacy/privacy.manifest.js:10
 msgid "Privacy"
 msgstr "Privacidade"
 
-#: dist/panel/auroraMenu.js:83
+#: dist/panel/auroraMenu.js:85
 msgid "About This PC"
 msgstr "Sobre este computador"
 
-#: dist/panel/auroraMenu.js:88
+#: dist/panel/auroraMenu.js:90
 msgid "Home Folder"
 msgstr "Pasta pessoal"
 
-#: dist/panel/auroraMenu.js:91
+#: dist/panel/auroraMenu.js:93
 msgid "Downloads"
 msgstr "Downloads"
 
-#: dist/panel/auroraMenu.js:100
+#: dist/panel/auroraMenu.js:102
 msgid "System Settings"
 msgstr "Configurações do sistema"
 
-#: dist/panel/auroraMenu.js:105
+#: dist/panel/auroraMenu.js:107
 msgid "Software"
 msgstr "Aplicativos"
 
-#: dist/panel/auroraMenu.js:113
+#: dist/panel/auroraMenu.js:121
 msgid "Extensions"
 msgstr "Extensões"
 
-#: dist/panel/auroraMenu.js:155
+#: dist/panel/auroraMenu.js:163
 msgid "Recent Items"
 msgstr "Itens recentes"
 
-#: dist/panel/auroraMenu.js:161
+#: dist/panel/auroraMenu.js:169
 msgid "No recent items"
 msgstr "Nenhum item recente"
 
-#: dist/panel/auroraMenu.js:166
+#: dist/panel/auroraMenu.js:174
 msgid "Could not open the selected recent item."
 msgstr "Não foi possível abrir o item recente selecionado."
 
-#: dist/panel/auroraMenu.js:178
+#: dist/panel/auroraMenu.js:186
 msgid "Could not launch the selected command."
 msgstr "Não foi possível iniciar o comando selecionado."
 
-#: dist/panel/auroraMenu.js:184 dist/panel/auroraMenu.manifest.js:8
+#: dist/panel/auroraMenu.js:192 dist/panel/auroraMenu.manifest.js:9
 msgid "Aurora Menu"
 msgstr "Menu Aurora"
 
-#: dist/panel/auroraMenu.manifest.js:9
+#: dist/panel/auroraMenu.manifest.js:10
 msgid "Aurora panel menu with recent items and useful shortcuts"
 msgstr "Menu Aurora no painel, com itens recentes e atalhos úteis"
 
-#: dist/panel/auroraMenu.manifest.js:18
+#: dist/panel/auroraMenu.manifest.js:19
 msgid "Menu Icon"
 msgstr "Ícone do menu"
 
-#: dist/panel/auroraMenu.manifest.js:19
+#: dist/panel/auroraMenu.manifest.js:20
 msgid "Choose the icon shown in the top panel"
 msgstr "Escolha o ícone exibido no painel superior"
 
-#: dist/panel/auroraMenu.manifest.js:22
+#: dist/panel/auroraMenu.manifest.js:23
 msgid "Aurora Shell"
 msgstr "Aurora Shell"
 
-#: dist/panel/auroraMenu.manifest.js:23
+#: dist/panel/auroraMenu.manifest.js:24
 msgid "GNOME"
 msgstr "GNOME"
 
-#: dist/panel/auroraMenu.manifest.js:24
+#: dist/panel/auroraMenu.manifest.js:25
 msgid "Luminus OS"
 msgstr "Luminus OS"
 
-#: dist/panel/auroraMenu.manifest.js:29
+#: dist/panel/auroraMenu.manifest.js:30
 msgid "Hide Activities Button"
 msgstr "Ocultar botão Atividades"
 
-#: dist/panel/auroraMenu.manifest.js:30
+#: dist/panel/auroraMenu.manifest.js:31
 msgid "Hide the Activities button while Aurora Menu is enabled"
 msgstr "Oculta o botão Atividades enquanto o Menu Aurora estiver ativado"
 
-#: dist/panel/auroraMenu.manifest.js:35
+#: dist/panel/auroraMenu.manifest.js:36
 msgid "Show About This PC"
 msgstr "Mostrar Sobre este computador"
 
-#: dist/panel/auroraMenu.manifest.js:36
+#: dist/panel/auroraMenu.manifest.js:37
 msgid "Show the About This PC item in Aurora Menu"
 msgstr "Mostra o item Sobre este computador no Menu Aurora"
 
-#: dist/panel/auroraMenu.manifest.js:41
+#: dist/panel/auroraMenu.manifest.js:42
 msgid "Show Home Folder"
 msgstr "Mostrar pasta pessoal"
 
-#: dist/panel/auroraMenu.manifest.js:42
+#: dist/panel/auroraMenu.manifest.js:43
 msgid "Show the Home Folder item in Aurora Menu"
 msgstr "Mostra o item Pasta pessoal no Menu Aurora"
 
-#: dist/panel/auroraMenu.manifest.js:47
+#: dist/panel/auroraMenu.manifest.js:48
 msgid "Show Downloads"
 msgstr "Mostrar Downloads"
 
-#: dist/panel/auroraMenu.manifest.js:48
+#: dist/panel/auroraMenu.manifest.js:49
 msgid "Show the Downloads item in Aurora Menu"
 msgstr "Mostra o item Downloads no Menu Aurora"
 
-#: dist/panel/auroraMenu.manifest.js:53
+#: dist/panel/auroraMenu.manifest.js:54
 msgid "Show Recent Items"
 msgstr "Mostrar itens recentes"
 
-#: dist/panel/auroraMenu.manifest.js:54
+#: dist/panel/auroraMenu.manifest.js:55
 msgid "Show the Recent Items submenu in Aurora Menu"
 msgstr "Mostra o submenu Itens recentes no Menu Aurora"
 
-#: dist/panel/auroraMenu.manifest.js:59
+#: dist/panel/auroraMenu.manifest.js:60
 msgid "Show System Settings"
 msgstr "Mostrar Configurações do sistema"
 
-#: dist/panel/auroraMenu.manifest.js:60
+#: dist/panel/auroraMenu.manifest.js:61
 msgid "Show the System Settings item in Aurora Menu"
 msgstr "Mostra o item Configurações do sistema no Menu Aurora"
 
-#: dist/panel/auroraMenu.manifest.js:65
+#: dist/panel/auroraMenu.manifest.js:66
 msgid "Show Software"
 msgstr "Mostrar Aplicativos"
 
-#: dist/panel/auroraMenu.manifest.js:66
+#: dist/panel/auroraMenu.manifest.js:67
 msgid "Show the Software item in Aurora Menu"
 msgstr "Mostra o item Aplicativos no Menu Aurora"
 
-#: dist/panel/auroraMenu.manifest.js:71
+#: dist/panel/auroraMenu.manifest.js:72
 msgid "Show Extensions"
 msgstr "Mostrar extensões"
 
-#: dist/panel/auroraMenu.manifest.js:72
+#: dist/panel/auroraMenu.manifest.js:73
 msgid "Show the Extensions item in Aurora Menu"
 msgstr "Mostra o item Extensões no Menu Aurora"
 
-#: dist/panel/auroraMenu.manifest.js:77
+#: dist/panel/auroraMenu.manifest.js:78
 msgid "Software Command"
 msgstr "Comando de aplicativos"
 
-#: dist/panel/auroraMenu.manifest.js:78
-msgid "Command used by the Software menu item"
-msgstr "Comando usado pelo item Aplicativos do menu"
+#: dist/panel/auroraMenu.manifest.js:80
+msgid ""
+"Optional command for the Software item; leave empty to open Bazaar or GNOME "
+"Software"
+msgstr ""
+"Comando opcional para o item Programas; deixe vazio para abrir o Bazaar ou o "
+"GNOME Programas"
 
-#: dist/panel/auroraMenu.manifest.js:83
+#: dist/panel/auroraMenu.manifest.js:86
 msgid "Custom Menu Commands"
 msgstr "Comandos de menu personalizados"
 
-#: dist/panel/auroraMenu.manifest.js:84
+#: dist/panel/auroraMenu.manifest.js:87
 msgid "Add shortcuts that run commands from Aurora Menu"
 msgstr "Adicione atalhos que executam comandos pelo Menu Aurora"
 
-#: dist/panel/bluetoothMenu/bluetoothMenu.manifest.js:8
+#: dist/panel/bluetoothMenu/bluetoothMenu.manifest.js:9
 msgid "Bluetooth Menu"
 msgstr "Menu Bluetooth"
 
-#: dist/panel/bluetoothMenu/bluetoothMenu.manifest.js:9
+#: dist/panel/bluetoothMenu/bluetoothMenu.manifest.js:10
 msgid ""
 "Shows battery level and animated icons in the Bluetooth Quick Settings panel"
 msgstr ""
@@ -822,7 +905,7 @@ msgid "Snooze"
 msgstr "Adiar"
 
 #: dist/panel/clock/calendarReminders/calendarAlerts.js:88
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:8
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:9
 msgid "Calendar Reminders"
 msgstr "Lembretes do calendário"
 
@@ -830,80 +913,80 @@ msgstr "Lembretes do calendário"
 msgid "now"
 msgstr "agora"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:9
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:10
 msgid "Shows upcoming events next to the clock and notifies calendar reminders"
 msgstr ""
 "Mostra os próximos eventos ao lado do relógio e notifica os lembretes do "
 "calendário"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:13
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:14
 msgid "Notifications"
 msgstr "Notificações"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:14
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:15
 msgid "Show calendar reminders as notifications"
 msgstr "Mostrar lembretes do calendário como notificações"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:19
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:20
 msgid "Force Reminder at Event Start"
 msgstr "Forçar lembrete no início do evento"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:20
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:21
 msgid "Always notify when a timed event starts, even after an earlier reminder"
 msgstr ""
 "Sempre notificar quando um evento com horário começar, mesmo após um "
 "lembrete anterior"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:25
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:26
 msgid "Snooze Duration (minutes)"
 msgstr "Duração do adiamento (minutos)"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:26
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:27
 msgid "Minutes to wait before showing a snoozed alert again"
 msgstr "Minutos de espera antes de mostrar novamente um alerta adiado"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:33
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:34
 msgid "Panel Reveal Interval (minutes)"
 msgstr "Intervalo de revelação do painel (minutos)"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:34
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:35
 msgid "Minutes between automatic Calendar Reminders slide reveals in the panel"
 msgstr ""
 "Minutos entre as revelações automáticas deslizantes dos Lembretes do "
 "calendário no painel"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:41
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:42
 msgid "Panel Lookahead (minutes)"
 msgstr "Antecedência do painel (minutos)"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:42
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:43
 msgid ""
 "Maximum minutes before an event starts for it to appear in the panel clock"
 msgstr ""
 "Máximo de minutos antes do início de um evento para ele aparecer no relógio "
 "do painel"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:49
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:50
 msgid "Hide All-Day Events"
 msgstr "Ocultar eventos de dia inteiro"
 
-#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:50
+#: dist/panel/clock/calendarReminders/calendarReminders.manifest.js:51
 msgid "Exclude all-day events from the panel clock"
 msgstr "Excluir eventos de dia inteiro do relógio do painel"
 
-#: dist/panel/clock/weatherClock/weatherClock.manifest.js:8
+#: dist/panel/clock/weatherClock/weatherClock.manifest.js:9
 msgid "Weather Clock"
 msgstr "Relógio meteorológico"
 
-#: dist/panel/clock/weatherClock/weatherClock.manifest.js:9
+#: dist/panel/clock/weatherClock/weatherClock.manifest.js:10
 msgid "Shows GNOME Weather next to the clock"
 msgstr "Mostra o GNOME Clima ao lado do relógio"
 
-#: dist/panel/clock/weatherClock/weatherClock.manifest.js:13
+#: dist/panel/clock/weatherClock/weatherClock.manifest.js:14
 msgid "Show Weather After Clock"
 msgstr "Mostrar clima após o relógio"
 
-#: dist/panel/clock/weatherClock/weatherClock.manifest.js:14
+#: dist/panel/clock/weatherClock/weatherClock.manifest.js:15
 msgid "Place the weather indicator after the clock instead of before it"
 msgstr "Posiciona o indicador meteorológico depois do relógio, em vez de antes"
 
@@ -921,11 +1004,11 @@ msgstr "Abrir menu de brilho"
 msgid "Brightness"
 msgstr "Brilho"
 
-#: dist/panel/externalBrightness/externalBrightness.manifest.js:8
+#: dist/panel/externalBrightness/externalBrightness.manifest.js:9
 msgid "External Display Brightness"
 msgstr "Brilho de monitores externos"
 
-#: dist/panel/externalBrightness/externalBrightness.manifest.js:10
+#: dist/panel/externalBrightness/externalBrightness.manifest.js:11
 msgid ""
 "Combine built-in and external display brightness in one Quick Settings "
 "control. Requires DDC/CI and ddcutil-service"
@@ -933,13 +1016,13 @@ msgstr ""
 "Reúne o brilho da tela interna e dos monitores externos em um único controle "
 "nas Configurações rápidas. Requer DDC/CI e ddcutil-service"
 
-#: dist/panel/externalBrightness/externalBrightness.manifest.js:17
+#: dist/panel/externalBrightness/externalBrightness.manifest.js:18
 #: dist/preferences/brightnessCalibration.js:145
 #: dist/preferences/brightnessCalibration.js:168
 msgid "Monitor Calibration"
 msgstr "Calibração de monitores"
 
-#: dist/panel/externalBrightness/externalBrightness.manifest.js:18
+#: dist/panel/externalBrightness/externalBrightness.manifest.js:19
 msgid "Configure raw DDC limits or pause individual external displays"
 msgstr ""
 "Configure limites DDC brutos ou pause monitores externos individualmente"
@@ -948,28 +1031,28 @@ msgstr ""
 msgid "External Display"
 msgstr "Monitor externo"
 
-#: dist/panel/lockKeyIndicators.manifest.js:8
+#: dist/panel/lockKeyIndicators.manifest.js:9
 msgid "Lock Key Indicators"
 msgstr "Indicadores de teclas de bloqueio"
 
-#: dist/panel/lockKeyIndicators.manifest.js:9
+#: dist/panel/lockKeyIndicators.manifest.js:10
 msgid "Shows Caps Lock and Num Lock indicators in the top panel"
 msgstr "Mostra indicadores de Caps Lock e Num Lock no painel superior"
 
-#: dist/panel/lowBatteryPercentage.manifest.js:8
+#: dist/panel/lowBatteryPercentage.manifest.js:9
 msgid "Low Battery Percentage"
 msgstr "Porcentagem de bateria baixa"
 
-#: dist/panel/lowBatteryPercentage.manifest.js:9
+#: dist/panel/lowBatteryPercentage.manifest.js:10
 msgid "Shows battery percentage in the panel while below 30%"
 msgstr ""
 "Mostra a porcentagem da bateria no painel enquanto estiver abaixo de 30%"
 
-#: dist/panel/powerMenuAvatar.manifest.js:8
+#: dist/panel/powerMenuAvatar.manifest.js:9
 msgid "Power Menu Avatar"
 msgstr "Avatar no menu de energia"
 
-#: dist/panel/powerMenuAvatar.manifest.js:9
+#: dist/panel/powerMenuAvatar.manifest.js:10
 msgid "Shows the current user's avatar and name in the power menu"
 msgstr "Mostra o avatar e o nome do usuário atual no menu de energia"
 
@@ -991,87 +1074,87 @@ msgstr "Nenhum áudio em reprodução"
 
 #: dist/panel/volumeMixer/volumeMixer.js:31
 #: dist/panel/volumeMixer/volumeMixer.js:47
-#: dist/panel/volumeMixer/volumeMixer.manifest.js:8
+#: dist/panel/volumeMixer/volumeMixer.manifest.js:9
 msgid "Volume Mixer"
 msgstr "Mixer de volume"
 
-#: dist/panel/volumeMixer/volumeMixer.manifest.js:9
+#: dist/panel/volumeMixer/volumeMixer.manifest.js:10
 msgid "Per-application volume control in Quick Settings"
 msgstr "Controle de volume por aplicativo nas Configurações rápidas"
 
-#: dist/panel/volumeMixer/volumeMixer.manifest.js:13
+#: dist/panel/volumeMixer/volumeMixer.manifest.js:14
 msgid "Always Show"
 msgstr "Sempre mostrar"
 
-#: dist/panel/volumeMixer/volumeMixer.manifest.js:14
+#: dist/panel/volumeMixer/volumeMixer.manifest.js:15
 msgid ""
 "Show the Volume Mixer button even when no applications are playing audio"
 msgstr ""
 "Mostrar o botão do Mixer de Volume mesmo quando nenhum aplicativo estiver "
 "reproduzindo áudio"
 
-#: dist/patches/appSearchTooltip.manifest.js:8
+#: dist/patches/appSearchTooltip.manifest.js:9
 msgid "App Search Tooltip"
 msgstr "Dica de pesquisa de aplicativos"
 
-#: dist/patches/appSearchTooltip.manifest.js:9
+#: dist/patches/appSearchTooltip.manifest.js:10
 msgid "Shows app name on hover in the overview search results"
 msgstr ""
 "Mostra o nome do aplicativo ao passar o cursor sobre os resultados da "
 "pesquisa na visão geral"
 
-#: dist/patches/focusLaunchedWindows.manifest.js:8
+#: dist/patches/focusLaunchedWindows.manifest.js:9
 msgid "Focus Launched Windows"
 msgstr "Focar janelas iniciadas"
 
-#: dist/patches/focusLaunchedWindows.manifest.js:9
+#: dist/patches/focusLaunchedWindows.manifest.js:10
 msgid ""
 "Focuses newly launched windows instead of showing window-ready notifications"
 msgstr ""
 "Foca janelas recém-iniciadas em vez de mostrar notificações de janela pronta"
 
-#: dist/patches/iconWeave.manifest.js:8
+#: dist/patches/iconWeave.manifest.js:9
 msgid "Icon Weave"
 msgstr "Trama de ícones"
 
-#: dist/patches/iconWeave.manifest.js:9
+#: dist/patches/iconWeave.manifest.js:10
 msgid "Automatically fixes missing app icons using an in-memory approach"
 msgstr ""
 "Corrige automaticamente ícones de aplicativos ausentes usando uma abordagem "
 "em memória"
 
-#: dist/patches/noOverview.manifest.js:8
+#: dist/patches/noOverview.manifest.js:9
 msgid "Skip Overview on Login"
 msgstr "Pular visão geral ao iniciar sessão"
 
-#: dist/patches/noOverview.manifest.js:9
+#: dist/patches/noOverview.manifest.js:10
 msgid "Goes directly to the desktop when GNOME Shell starts"
 msgstr ""
 "Vai diretamente para a área de trabalho quando o GNOME Shell é iniciado"
 
-#: dist/patches/pipOnTop.manifest.js:8
+#: dist/patches/pipOnTop.manifest.js:9
 msgid "Pip On Top"
 msgstr "PiP sempre no topo"
 
-#: dist/patches/pipOnTop.manifest.js:9
+#: dist/patches/pipOnTop.manifest.js:10
 msgid "Keeps Picture-in-Picture windows above others across workspaces"
 msgstr ""
 "Mantém janelas Picture-in-Picture acima das demais em todas as áreas de "
 "trabalho"
 
-#: dist/patches/velaVpnQuickSettings.manifest.js:8
+#: dist/patches/velaVpnQuickSettings.manifest.js:9
 msgid "Vela VPN Quick Settings"
 msgstr "Configurações rápidas da VPN Vela"
 
-#: dist/patches/velaVpnQuickSettings.manifest.js:9
+#: dist/patches/velaVpnQuickSettings.manifest.js:10
 msgid "Routes VPN Quick Settings activation through Vela"
 msgstr "Direciona a ativação das Configurações rápidas de VPN pelo Vela"
 
-#: dist/patches/velaVpnQuickSettings.manifest.js:13
+#: dist/patches/velaVpnQuickSettings.manifest.js:14
 msgid "Use GNOME Shell Fallback"
 msgstr "Usar alternativa do GNOME Shell"
 
-#: dist/patches/velaVpnQuickSettings.manifest.js:14
+#: dist/patches/velaVpnQuickSettings.manifest.js:15
 msgid ""
 "Use GNOME Shell only when the Vela D-Bus service or control API is "
 "unavailable"
@@ -1079,11 +1162,11 @@ msgstr ""
 "Usa o GNOME Shell apenas quando o serviço D-Bus ou a API de controle do Vela "
 "não estiver disponível"
 
-#: dist/patches/xwaylandIndicator.manifest.js:8
+#: dist/patches/xwaylandIndicator.manifest.js:9
 msgid "XWayland Indicator"
 msgstr "Indicador XWayland"
 
-#: dist/patches/xwaylandIndicator.manifest.js:9
+#: dist/patches/xwaylandIndicator.manifest.js:10
 msgid "Shows an X11 badge on XWayland apps in the Alt+Tab switcher"
 msgstr "Mostra um emblema X11 em aplicativos XWayland no alternador Alt+Tab"
 
@@ -1306,31 +1389,31 @@ msgstr "Nenhum comando ainda"
 msgid "Use Add Command to create a shortcut in Aurora Menu"
 msgstr "Use Adicionar comando para criar um atalho no Menu Aurora"
 
-#: dist/preferences/optionRows.js:68
+#: dist/preferences/optionRows.js:71
 msgid "Reset to Default"
 msgstr "Restaurar padrão"
 
-#: dist/preferences/optionRows.js:87
+#: dist/preferences/optionRows.js:90
 msgid "Less"
 msgstr "Menos"
 
-#: dist/preferences/optionRows.js:88
+#: dist/preferences/optionRows.js:91
 msgid "More"
 msgstr "Mais"
 
-#: dist/preferences/optionRows.js:168
+#: dist/preferences/optionRows.js:171
 msgid "Hour"
 msgstr "Hora"
 
-#: dist/preferences/optionRows.js:170
+#: dist/preferences/optionRows.js:173
 msgid "Minute"
 msgstr "Minuto"
 
-#: dist/preferences/optionRows.js:184
+#: dist/preferences/optionRows.js:187
 msgid "Press a shortcut…"
 msgstr "Pressione um atalho…"
 
-#: dist/preferences/optionRows.js:184
+#: dist/preferences/optionRows.js:187
 msgid "Disabled"
 msgstr "Desativado"
 
@@ -1358,151 +1441,162 @@ msgstr[0] "%d resultado"
 msgstr[1] "%d resultados"
 
 #: dist/privacy/privacy.manifest.js:9
+msgid "Screen Sharing"
+msgstr "Compartilhamento de tela"
+
+#: dist/privacy/privacy.manifest.js:11
 msgid "Screen sharing privacy features"
 msgstr "Recursos de privacidade para compartilhamento de tela"
 
-#: dist/privacy/privacy.manifest.js:13
+#: dist/privacy/privacy.manifest.js:16
 msgid "DND on Screen Share"
 msgstr "Não perturbe ao compartilhar a tela"
 
-#: dist/privacy/privacy.manifest.js:14
+#: dist/privacy/privacy.manifest.js:17
 msgid "Automatically enables Do Not Disturb mode when screen sharing"
 msgstr "Ativa automaticamente o modo Não perturbe ao compartilhar a tela"
 
-#: dist/privacy/privacy.manifest.js:19
+#: dist/privacy/privacy.manifest.js:23
 msgid "Privacy Panel"
 msgstr "Painel de privacidade"
 
-#: dist/privacy/privacy.manifest.js:20
+#: dist/privacy/privacy.manifest.js:24
 msgid ""
 "Hides panel content during screen sharing; shows only the sharing indicator"
 msgstr ""
 "Oculta o conteúdo do painel durante o compartilhamento de tela; mostra "
 "apenas o indicador de compartilhamento"
 
-#: dist/theme/autoThemeSwitcher.manifest.js:8
+#: dist/theme/autoThemeSwitcher.manifest.js:9
 msgid "Auto Theme Switcher"
 msgstr "Alternador automático de tema"
 
-#: dist/theme/autoThemeSwitcher.manifest.js:9
+#: dist/theme/autoThemeSwitcher.manifest.js:10
 msgid "Automatically switches between light and dark theme based on time"
 msgstr ""
 "Alterna automaticamente entre os temas claro e escuro com base no horário"
 
-#: dist/theme/autoThemeSwitcher.manifest.js:14
+#: dist/theme/autoThemeSwitcher.manifest.js:15
 msgid "Light Time"
 msgstr "Horário claro"
 
-#: dist/theme/autoThemeSwitcher.manifest.js:15
+#: dist/theme/autoThemeSwitcher.manifest.js:16
 msgid "Time to switch to light theme (HH:MM)"
 msgstr "Horário para alternar para o tema claro (HH:MM)"
 
-#: dist/theme/autoThemeSwitcher.manifest.js:21
+#: dist/theme/autoThemeSwitcher.manifest.js:22
 msgid "Dark Time"
 msgstr "Horário escuro"
 
-#: dist/theme/autoThemeSwitcher.manifest.js:22
+#: dist/theme/autoThemeSwitcher.manifest.js:23
 msgid "Time to switch to dark theme (HH:MM)"
 msgstr "Horário para alternar para o tema escuro (HH:MM)"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:10
-msgid "Frosted Glass"
-msgstr "Vidro fosco"
+#: dist/theme/shellBackgroundEffects.manifest.js:15
+msgid "Surfaces"
+msgstr "Superfícies"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:11
+#: dist/theme/shellBackgroundEffects.manifest.js:16
+msgid "Choose which parts of GNOME Shell use the frosted glass effect"
+msgstr "Escolha em quais partes do GNOME Shell usar o efeito de vidro fosco"
+
+#: dist/theme/shellBackgroundEffects.manifest.js:20
 msgid "Blurs what is behind the top bar, the dock and other parts of the Shell"
 msgstr ""
 "Desfoca o que está atrás da barra superior, do dock e de outras partes do "
 "Shell"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:15
+#: dist/theme/shellBackgroundEffects.manifest.js:24
 msgid "Style"
 msgstr "Estilo"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:16
+#: dist/theme/shellBackgroundEffects.manifest.js:25
 msgid "How much of what is behind shows through"
 msgstr "Quanto do que está atrás aparece"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:19
+#: dist/theme/shellBackgroundEffects.manifest.js:28
 msgid "Frosty"
 msgstr "Fosco"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:20
+#: dist/theme/shellBackgroundEffects.manifest.js:29
 msgid "Glassy"
 msgstr "Vítreo"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:21
+#: dist/theme/shellBackgroundEffects.manifest.js:30
 msgid "Custom"
 msgstr "Personalizado"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:26
+#: dist/theme/shellBackgroundEffects.manifest.js:35
 msgid "Frost Thickness"
 msgstr "Espessura do fosco"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:27
+#: dist/theme/shellBackgroundEffects.manifest.js:36
 msgid "Thicker frost blurs more"
 msgstr "Quanto mais espesso, mais ele desfoca"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:35
+#: dist/theme/shellBackgroundEffects.manifest.js:44
 msgid "Glass Opacity"
 msgstr "Opacidade do vidro"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:36
+#: dist/theme/shellBackgroundEffects.manifest.js:45
 msgid "More opaque glass is easier to read on"
 msgstr "Quanto mais opaco o vidro, mais fácil é ler sobre ele"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:45
+#: dist/theme/shellBackgroundEffects.manifest.js:55
 msgid "Use the glass in the top bar"
 msgstr "Usar o vidro na barra superior"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:51
+#: dist/theme/shellBackgroundEffects.manifest.js:62
 msgid "Use the glass in the Aurora Dock"
 msgstr "Usar o vidro no Aurora Dock"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:56
+#: dist/theme/shellBackgroundEffects.manifest.js:68
 msgid "Menus and Quick Settings"
 msgstr "Menus e Configurações rápidas"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:57
+#: dist/theme/shellBackgroundEffects.manifest.js:69
 msgid "Use the glass in menus, the calendar and Quick Settings"
 msgstr "Usar o vidro nos menus, no calendário e nas Configurações rápidas"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:62
+#: dist/theme/shellBackgroundEffects.manifest.js:75
 msgid "Notifications and OSD"
 msgstr "Notificações e indicadores na tela"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:63
+#: dist/theme/shellBackgroundEffects.manifest.js:76
 msgid "Use the glass in notifications and on-screen displays"
 msgstr "Usar o vidro nas notificações e nos indicadores na tela"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:68
+#: dist/theme/shellBackgroundEffects.manifest.js:82
 msgid "Window Switcher"
 msgstr "Alternador de janelas"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:69
+#: dist/theme/shellBackgroundEffects.manifest.js:83
 msgid "Use the glass in Alt+Tab and similar switchers"
 msgstr "Usar o vidro no Alt+Tab e em alternadores parecidos"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:74
+#: dist/theme/shellBackgroundEffects.manifest.js:89
 msgid "Overview"
 msgstr "Visão geral"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:75
+#: dist/theme/shellBackgroundEffects.manifest.js:90
 msgid "Show the blurred wallpaper behind the overview"
 msgstr "Mostrar o papel de parede desfocado atrás da visão geral"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:80
+#: dist/theme/shellBackgroundEffects.manifest.js:96
 msgid "Windows"
 msgstr "Janelas"
 
-#: dist/theme/shellBackgroundEffects.manifest.js:81
+#: dist/theme/shellBackgroundEffects.manifest.js:97
 msgid "Use the same blur in the applications that ask for one"
 msgstr "Usar o mesmo desfoque nos aplicativos que pedem um"
 
-#: dist/theme/themeChanger.manifest.js:8
+#: dist/theme/themeChanger.manifest.js:9
 msgid "Theme Changer"
 msgstr "Alternador de tema"
 
-#: dist/theme/themeChanger.manifest.js:9
+#: dist/theme/themeChanger.manifest.js:10
 msgid "Monitors and synchronizes GNOME color scheme"
 msgstr "Monitora e sincroniza o esquema de cores do GNOME"
+
+#~ msgid "Command used by the Software menu item"
+#~ msgstr "Comando usado pelo item Aplicativos do menu"
