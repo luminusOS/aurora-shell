@@ -88,12 +88,29 @@ function checkPages() {
   for (const { title, icon_name: iconName } of pages)
     check(icons.has_icon(iconName), `The page ${title} has no icon`);
 
-  check(findRow('Clipboard History').expanded, 'A module that is alone in its page starts closed');
+  const sectionStarts = pages
+    .filter(({ starts_section: starts }) => starts)
+    .map(({ name }) => name);
+  check(
+    sectionStarts.join() === 'appearance,screenshots,about',
+    `Sidebar section starts are ${sectionStarts.join()}`,
+  );
+
+  check(
+    findRow('Clipboard History') instanceof Adw.SwitchRow,
+    'Sectioned modules should use a top switch row',
+  );
   check(!findRow('Tray Icons').expanded, 'A module among others starts open');
   for (const row of findAll(Adw.ExpanderRow)) {
     const hasName = Gtk.test_accessible_has_property(row, Gtk.AccessibleProperty.LABEL);
     check(hasName, `The switch of ${row.title} has the texts of its options as its name`);
   }
+
+  const pictures = findAll(Gtk.Picture);
+  check(pictures.length === 9, `Expected 9 selection illustrations, found ${pictures.length}`);
+  for (const picture of pictures)
+    check(picture.paintable !== null, 'An illustration failed to load');
+  check(!window.modal, 'Preferences window stays modal and cannot be maximized');
 }
 
 function checkLinks() {
@@ -223,16 +240,22 @@ async function checkNarrowWindow() {
 }
 
 function checkModules() {
-  for (const { section, title, settingsKey, options = [] } of MODULE_CATALOG) {
+  for (const { section, title, settingsKey, options = [], layout } of MODULE_CATALOG) {
     const page = find(window, Adw.PreferencesPage, 'name', section);
-    const [type, property] =
-      options.length > 0 ? [Adw.ExpanderRow, 'enable_expansion'] : [Adw.SwitchRow, 'active'];
+    const isExpander = options.length > 0 && layout !== 'sections';
+    const [type, property] = isExpander
+      ? [Adw.ExpanderRow, 'enable_expansion']
+      : [Adw.SwitchRow, 'active'];
     const row = find(page, type, 'title', title);
     check(row, `${title} is not in ${section}`);
     row[property] = !row[property];
     check(settings.get_boolean(settingsKey) === row[property], `${title} does not turn on or off`);
+    const container = isExpander ? row : page;
     for (const option of options)
-      check(find(row, Adw.PreferencesRow, 'title', option.title), `${option.title} has no row`);
+      check(
+        find(container, Adw.PreferencesRow, 'title', option.title),
+        `${option.title} has no row`,
+      );
   }
 }
 
@@ -266,14 +289,32 @@ function checkRows() {
 
   const thickness = findRow('Frost Thickness');
   check(!thickness.visible, 'An option of another style shows');
+  const styleRow = findRow('Style');
   settings.set_string('shell-background-effects-style', 'custom');
-  check(findRow('Style').selected === 2, 'A choice does not follow its setting');
+  check(
+    find(styleRow, Gtk.ToggleButton, 'tooltip_text', 'Custom').active,
+    'A visual choice does not follow its setting',
+  );
   check(thickness.visible, 'An option of the style does not show');
   const scale = walk(thickness).find((widget) => widget instanceof Gtk.Scale);
   scale.emit('change-value', Gtk.ScrollType.JUMP, 9.6);
   check(settings.get_int('shell-background-effects-thickness') === 10, 'A slider does nothing');
-  findRow('Style').selected = 1;
-  check(settings.get_string('shell-background-effects-style') === 'glassy', 'A choice is ignored');
+  find(styleRow, Gtk.ToggleButton, 'tooltip_text', 'Glassy').active = true;
+  check(
+    settings.get_string('shell-background-effects-style') === 'glassy',
+    'A visual choice is ignored',
+  );
+
+  const searchEngine = findRow('Web Search Engine');
+  searchEngine.selected = 0;
+  check(
+    settings.get_string('capture-tools-web-search-engine') === 'google',
+    'A combo choice is ignored',
+  );
+
+  const dockPosition = findRow('Dock Position');
+  find(dockPosition, Gtk.ToggleButton, 'tooltip_text', 'Right').active = true;
+  check(settings.get_string('dock-position') === 'right', 'Dock position card is ignored');
 
   const icons = walk(findRow('Menu Icon')).find((widget) => widget instanceof Gtk.MenuButton);
   icons.popup();

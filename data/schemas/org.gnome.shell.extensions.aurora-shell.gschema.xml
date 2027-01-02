@@ -301,9 +301,9 @@
       <description>Show the Extensions item in Aurora Menu</description>
     </key>
     <key name="aurora-menu-app-store-command" type="s">
-      <default>'gnome-software'</default>
+      <default>''</default>
       <summary>Software command</summary>
-      <description>Command used by the Software menu item</description>
+      <description>Optional command used by the Software menu item; leave empty to open Bazaar or GNOME Software automatically</description>
     </key>
     <key name="aurora-menu-custom-items" type="as">
       <default>[]</default>

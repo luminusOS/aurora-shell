@@ -5,6 +5,7 @@ export const manifest: ModuleManifest = {
   key: 'tray-icons',
   settingsKey: 'module-tray-icons',
   section: 'top-bar',
+  group: 'tray',
   title: _('Tray Icons'),
   subtitle: _('System tray with SNI and background app icons'),
   runtime: { roles: ['desktop'], scope: 'session' },

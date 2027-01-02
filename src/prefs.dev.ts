@@ -5,10 +5,16 @@ import { createDeveloperPage } from './dev/preferencesPage.ts';
 import { DEVTOOL_INTERFACE, DEVTOOL_PATH } from './dev/protocol.ts';
 
 export default class DevelopmentPreferences extends AuroraShellPreferences {
+  private _developerPage: Adw.PreferencesPage | null = null;
+
+  protected override createBottomPage(window: Adw.PreferencesWindow): Adw.PreferencesPage {
+    this._developerPage = createDeveloperPage(window);
+    return this._developerPage;
+  }
+
   override async fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
     await super.fillPreferencesWindow(window);
-    const page = createDeveloperPage(window);
-    window.add(page);
+    const page = this._developerPage!;
     const cancellable = new Gio.Cancellable();
     async function selectRequestedPage() {
       try {

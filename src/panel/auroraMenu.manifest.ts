@@ -5,6 +5,7 @@ export const manifest: ModuleManifest = {
   key: 'aurora-menu',
   settingsKey: 'module-aurora-menu',
   section: 'top-bar',
+  group: 'menu',
   title: _('Aurora Menu'),
   subtitle: _('Aurora panel menu with recent items and useful shortcuts'),
   internalSettings: [
@@ -75,7 +76,9 @@ export const manifest: ModuleManifest = {
     {
       key: 'aurora-menu-app-store-command',
       title: _('Software Command'),
-      subtitle: _('Command used by the Software menu item'),
+      subtitle: _(
+        'Optional command for the Software item; leave empty to open Bazaar or GNOME Software',
+      ),
       type: 'entry',
     },
     {

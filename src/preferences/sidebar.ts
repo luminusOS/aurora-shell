@@ -15,10 +15,12 @@ const NARROW = 'max-width: 640sp';
 export function addSidebar(
   window: Adw.PreferencesWindow,
   rows: readonly SearchableRow[],
-  lastSection: string,
+  sectionStarts: readonly string[],
+  bottomPage?: Adw.PreferencesPage,
 ): void {
   const stack = window.visible_page!.get_ancestor(Adw.ViewStack.$gtype) as Adw.ViewStack;
-  stack.get_page(stack.get_child_by_name(lastSection)!).starts_section = true;
+  for (const name of sectionStarts)
+    stack.get_page(stack.get_child_by_name(name)!).starts_section = true;
 
   const pages = new Adw.ViewSwitcherSidebar({ stack });
   const search = new SettingsSearch(rows, (row) => {
@@ -30,9 +32,6 @@ export function addSidebar(
   const lists = new Gtk.Stack();
   lists.add_child(pages);
   lists.add_child(search.results);
-  search.entry.connect('search-changed', () => {
-    lists.visible_child = search.isActive ? search.results : pages;
-  });
 
   const header = new Adw.HeaderBar();
   header.pack_start(search.button);
@@ -45,15 +44,62 @@ export function addSidebar(
 
   const getTitle = (): string => stack.get_page(stack.visible_child!).title!;
   const splitView = new Adw.NavigationSplitView({
-    min_sidebar_width: 260,
+    min_sidebar_width: 220,
+    max_sidebar_width: 280,
     sidebar: new Adw.NavigationPage({ title: window.title!, child: sidebar }),
     content: new Adw.NavigationPage({ title: getTitle(), child: content }),
   });
+
+  let bottomSidebar: Adw.Sidebar | null = null;
+  let bottomFooter: Gtk.Box | null = null;
+  if (bottomPage) {
+    window.add(bottomPage);
+    const bottomStackPage = stack.get_page(bottomPage);
+    const stackPages = stack.get_pages();
+    pages.filter = Gtk.CustomFilter.new(
+      (item) => stackPages.get_item((item as Adw.SidebarItem).get_index()) !== bottomStackPage,
+    );
+
+    const section = new Adw.SidebarSection();
+    section.append(
+      new Adw.SidebarItem({
+        title: bottomPage.title,
+        icon_name: bottomPage.icon_name,
+      }),
+    );
+    bottomSidebar = new Adw.Sidebar({
+      mode: Adw.SidebarMode.SIDEBAR,
+      selected: Gtk.INVALID_LIST_POSITION,
+    });
+    bottomSidebar.append(section);
+    bottomSidebar.connect('activated', () => {
+      window.visible_page = bottomPage;
+      splitView.show_content = true;
+    });
+
+    bottomFooter = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+    bottomFooter.append(new Gtk.Separator({ orientation: Gtk.Orientation.HORIZONTAL }));
+    bottomFooter.append(bottomSidebar);
+    sidebar.add_bottom_bar(bottomFooter);
+  }
+
+  search.entry.connect('search-changed', () => {
+    lists.visible_child = search.isActive ? search.results : pages;
+    if (bottomFooter) bottomFooter.visible = !search.isActive;
+  });
+
+  const syncBottomSelection = (): void => {
+    if (!bottomSidebar || !bottomPage) return;
+    bottomSidebar.selected = stack.visible_child === bottomPage ? 0 : Gtk.INVALID_LIST_POSITION;
+  };
+  syncBottomSelection();
+
   pages.connect('activated', () => (splitView.show_content = true));
   stack.connect('notify::visible-child', () => {
     if (!stack.visible_child) return;
     splitView.content!.title = getTitle();
     splitView.show_content = true;
+    syncBottomSelection();
   });
 
   addShortcut(window, '<Control>f', () => {
@@ -76,8 +122,12 @@ export function addSidebar(
   for (const list of [pages, search.results])
     breakpoint.add_setter(list, 'mode', Adw.SidebarMode.PAGE as never);
   window.add_breakpoint(breakpoint);
+  // AdwPreferencesWindow defaults to modal, which makes Mutter mark it as a modal dialog and
+  // disable maximizing (including double-clicking the header bar).
+  window.modal = false;
+  window.resizable = true;
   window.set_size_request(360, 294);
-  window.set_default_size(920, 680);
+  window.set_default_size(900, 680);
 
   // If something fails before this, the Shell can still show the error in its window.
   (stack.get_parent() as Adw.ToolbarView).set_content(null);
@@ -97,7 +147,10 @@ function addShortcut(widget: Gtk.Widget, accelerator: string, activate: () => bo
 }
 
 /** Opens the module that the row is in, and moves the page and the focus to the row. */
-function showRow(window: Adw.PreferencesWindow, { widget, revealedBy }: SearchableRow): void {
+function showRow(
+  window: Adw.PreferencesWindow,
+  { widget, revealedBy, enabledBy }: SearchableRow,
+): void {
   const expander = widget.get_ancestor(Adw.ExpanderRow.$gtype) as Adw.ExpanderRow | null;
   if (expander) expander.expanded = true;
 
@@ -110,8 +163,10 @@ function showRow(window: Adw.PreferencesWindow, { widget, revealedBy }: Searchab
       return GLib.SOURCE_CONTINUE;
     }
 
-    // The options of a module that is off stay out of sight.
-    const target = [widget, revealedBy, expander].find((row) => row?.get_mapped());
+    // The options of a module that is off stay out of sight or insensitive.
+    const target = [widget, revealedBy, enabledBy, expander].find(
+      (row) => row?.get_mapped() && row.is_sensitive(),
+    );
     if (!target) return GLib.SOURCE_REMOVE;
 
     target.grab_focus();

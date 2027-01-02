@@ -7,6 +7,15 @@ export const manifest: ModuleManifest = {
   key: 'shell-background-effects',
   settingsKey: 'module-shell-background-effects',
   section: 'appearance',
+  group: 'frosted-glass',
+  layout: 'sections',
+  optionGroups: [
+    {
+      id: 'surfaces',
+      title: _('Surfaces'),
+      description: _('Choose which parts of GNOME Shell use the frosted glass effect'),
+    },
+  ],
   title: _('Frosted Glass'),
   subtitle: _('Blurs what is behind the top bar, the dock and other parts of the Shell'),
   options: [
@@ -16,9 +25,9 @@ export const manifest: ModuleManifest = {
       subtitle: _('How much of what is behind shows through'),
       type: 'select',
       choices: [
-        { value: 'frosty', title: _('Frosty') },
-        { value: 'glassy', title: _('Glassy') },
-        { value: 'custom', title: _('Custom') },
+        { value: 'frosty', title: _('Frosty'), illustration: 'frosted-frosty' },
+        { value: 'glassy', title: _('Glassy'), illustration: 'frosted-glassy' },
+        { value: 'custom', title: _('Custom'), illustration: 'frosted-custom' },
       ],
     },
     {
@@ -41,42 +50,49 @@ export const manifest: ModuleManifest = {
     },
     {
       key: 'shell-background-effects-panel',
+      group: 'surfaces',
       title: _('Top Bar'),
       subtitle: _('Use the glass in the top bar'),
       type: 'switch',
     },
     {
       key: 'shell-background-effects-dock',
+      group: 'surfaces',
       title: _('Dock'),
       subtitle: _('Use the glass in the Aurora Dock'),
       type: 'switch',
     },
     {
       key: 'shell-background-effects-menu',
+      group: 'surfaces',
       title: _('Menus and Quick Settings'),
       subtitle: _('Use the glass in menus, the calendar and Quick Settings'),
       type: 'switch',
     },
     {
       key: 'shell-background-effects-notification',
+      group: 'surfaces',
       title: _('Notifications and OSD'),
       subtitle: _('Use the glass in notifications and on-screen displays'),
       type: 'switch',
     },
     {
       key: 'shell-background-effects-switcher',
+      group: 'surfaces',
       title: _('Window Switcher'),
       subtitle: _('Use the glass in Alt+Tab and similar switchers'),
       type: 'switch',
     },
     {
       key: 'shell-background-effects-overview',
+      group: 'surfaces',
       title: _('Overview'),
       subtitle: _('Show the blurred wallpaper behind the overview'),
       type: 'switch',
     },
     {
       key: 'shell-background-effects-window',
+      group: 'surfaces',
       title: _('Windows'),
       subtitle: _('Use the same blur in the applications that ask for one'),
       type: 'switch',

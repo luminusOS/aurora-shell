@@ -5,6 +5,7 @@ export const manifest: ModuleManifest = {
   key: 'auto-theme-switcher',
   settingsKey: 'module-auto-theme-switcher',
   section: 'appearance',
+  group: 'color-scheme',
   title: _('Auto Theme Switcher'),
   subtitle: _('Automatically switches between light and dark theme based on time'),
   options: [

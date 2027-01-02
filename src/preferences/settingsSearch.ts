@@ -14,6 +14,8 @@ export type SearchableRow = {
   module?: string;
   /** The option that decides whether this one shows. */
   revealedBy?: Gtk.Widget;
+  /** The switch that turns the option's module on or off. */
+  enabledBy?: Gtk.Widget;
 };
 
 export function getPage({ widget }: SearchableRow): Adw.PreferencesPage {

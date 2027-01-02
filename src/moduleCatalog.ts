@@ -26,33 +26,77 @@ import { manifest as trayIcons } from '~/desktop/trayIcons/trayIcons.manifest.ts
 import { manifest as clipboardHistory } from '~/clipboard/clipboardHistory.manifest.ts';
 import { manifest as wiggleCursor } from '~/desktop/wiggleCursor/wiggleCursor.manifest.ts';
 
-import type { ModuleManifest } from '~/module.ts';
+import type { ModuleManifest, PreferenceGroupMetadata } from '~/module.ts';
 
-export type ModuleSection = { id: string; title: string; iconName: string };
+export type ModuleSection = {
+  id: string;
+  title: string;
+  iconName: string;
+  startsSection?: boolean;
+  groups?: PreferenceGroupMetadata[];
+};
 
 /** The pages of the preferences. */
 export function getSections(): ModuleSection[] {
   return [
     { id: 'dock', title: _('Dock'), iconName: 'aurora-dock-symbolic' },
-    { id: 'top-bar', title: _('Top Bar'), iconName: 'aurora-top-bar-symbolic' },
+    {
+      id: 'top-bar',
+      title: _('Top Bar'),
+      iconName: 'aurora-top-bar-symbolic',
+      groups: [
+        { id: 'menu', title: _('Menu') },
+        { id: 'clock', title: _('Clock and Calendar') },
+        { id: 'tray', title: _('System Tray') },
+        { id: 'indicators', title: _('Status Indicators') },
+      ],
+    },
     {
       id: 'quick-settings',
       title: _('Quick Settings'),
       iconName: 'aurora-quick-settings-symbolic',
+      groups: [
+        { id: 'media-display', title: _('Audio and Display') },
+        { id: 'connectivity', title: _('Devices and Network') },
+        { id: 'session', title: _('Session') },
+      ],
     },
     {
       id: 'appearance',
       title: _('Appearance'),
       iconName: 'preferences-desktop-appearance-symbolic',
+      startsSection: true,
+      groups: [
+        { id: 'frosted-glass', title: _('Frosted Glass') },
+        { id: 'color-scheme', title: _('Color Scheme') },
+        { id: 'icons', title: _('Icons') },
+      ],
     },
     {
       id: 'behavior',
       title: _('Behavior'),
       iconName: 'preferences-desktop-multitasking-symbolic',
+      groups: [
+        { id: 'windows', title: _('Windows and Overview') },
+        { id: 'pointer', title: _('Pointer and Indicators') },
+      ],
     },
-    { id: 'screenshots', title: _('Screenshots'), iconName: 'camera-photo-symbolic' },
-    { id: 'clipboard', title: _('Clipboard'), iconName: 'edit-paste-symbolic' },
-    { id: 'privacy', title: _('Privacy'), iconName: 'preferences-system-privacy-symbolic' },
+    {
+      id: 'screenshots',
+      title: _('Screenshots'),
+      iconName: 'camera-photo-symbolic',
+      startsSection: true,
+    },
+    {
+      id: 'clipboard',
+      title: _('Clipboard'),
+      iconName: 'edit-paste-symbolic',
+    },
+    {
+      id: 'privacy',
+      title: _('Privacy'),
+      iconName: 'preferences-system-privacy-symbolic',
+    },
   ];
 }
 

@@ -1,23 +1,24 @@
 import Clutter from 'gi://Clutter';
 import type Meta from 'gi://Meta';
+import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import { ensureActorVisibleInScrollView } from 'resource:///org/gnome/shell/misc/animationUtils.js';
 import type { DashIcon } from 'resource:///org/gnome/shell/ui/dash.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import type { LifecycleScope } from '~/core/lifecycleScope.ts';
 import { createManagedTimeout } from '~/core/mainLoop.ts';
-import { gettext as _ } from '~/shared/i18n.ts';
+import { gettext as _, ngettext } from '~/shared/i18n.ts';
 
 import type { DashAppItem, DashApplicationController } from './dashApplications.ts';
+import { calculateWindowPreviewLayout, type WindowPreviewLayout } from './windowPreviewLayout.ts';
 
 const SHOW_DELAY = 300;
 const HIDE_DELAY = 150;
-const MAX_PREVIEW_WIDTH = 240;
-const MAX_PREVIEW_HEIGHT = 150;
-const MAX_WORK_AREA_FRACTION = 0.8;
 const CLOSE_BUTTON_OFFSET = 4;
+const HEADER_ICON_SIZE = 16;
 const OPEN_ITEM_STYLE_CLASS = 'aurora-window-preview-open';
 
 type DashWindowPreviewOptions = {
@@ -32,6 +33,7 @@ export class DashWindowPreviewController {
   /** The item whose previews are open or about to open. */
   private _item: DashAppItem | null = null;
   private _popup: PopupMenu.PopupMenu | null = null;
+  private _scrollView: St.ScrollView | null = null;
 
   constructor(
     scope: LifecycleScope,
@@ -71,8 +73,9 @@ export class DashWindowPreviewController {
     const popup = this._popup;
     this._item = null;
     this._popup = null;
-    item?.remove_style_class_name(OPEN_ITEM_STYLE_CLASS);
-    popup?.destroy();
+    this._scrollView = null;
+    if (item) item.remove_style_class_name(OPEN_ITEM_STYLE_CLASS);
+    if (popup) popup.destroy();
   }
 
   private _hasWindows(icon: DashIcon): boolean {
@@ -100,7 +103,9 @@ export class DashWindowPreviewController {
 
   /** Leaves the pointer time to cross the gap between the icon and the popup. */
   private _syncHideTimeout(): void {
-    if (this._item?.child.hover || this._popup?.actor.hover) this._hideTimeout.clear();
+    const iconHovered = this._item ? this._item.child.hover : false;
+    const popupHovered = this._popup ? this._popup.actor.hover : false;
+    if (iconHovered || popupHovered) this._hideTimeout.clear();
     else this._hideTimeout.schedule(HIDE_DELAY, () => this.close());
   }
 
@@ -151,37 +156,148 @@ export class DashWindowPreviewController {
       return;
     }
 
-    popup.box.destroy_all_children();
-    popup.box.add_child(this._createCardList(windows, app));
-    popup.open();
-  }
-
-  private _createCardList(windows: Meta.Window[], app: Shell.App): St.ScrollView {
+    const previousScroll = this._scrollView ? this._scrollView.vadjustment.value : 0;
     const { monitorIndex, vertical } = this._options;
-    const cards = new St.BoxLayout({
-      style_class: 'aurora-window-preview-list',
-      orientation: vertical ? Clutter.Orientation.VERTICAL : Clutter.Orientation.HORIZONTAL,
-    });
-    for (const window of windows) cards.add_child(this._createCard(window, app));
-
     const { width, height } = Main.layoutManager.getWorkAreaForMonitor(monitorIndex);
-    const maxLength = Math.floor((vertical ? height : width) * MAX_WORK_AREA_FRACTION);
-    return new St.ScrollView({
-      style_class: 'aurora-window-preview-scroll',
-      style: `${vertical ? 'max-height' : 'max-width'}: ${maxLength}px;`,
-      child: cards,
-      // With a single AUTOMATIC axis, St compares the child's width against the available
-      // height and shows a needless scrollbar. Bars that aren't overlaid always take up space.
-      hscrollbar_policy: St.PolicyType.AUTOMATIC,
-      vscrollbar_policy: St.PolicyType.AUTOMATIC,
-      overlay_scrollbars: true,
+    const { scale_factor: scaleFactor } = St.ThemeContext.get_for_stage(global.stage);
+    const layout = calculateWindowPreviewLayout({
+      windowCount: windows.length,
+      workAreaWidth: width,
+      workAreaHeight: height,
+      scaleFactor,
+      vertical,
     });
+
+    popup.box.destroy_all_children();
+    if (windows.length > 1) popup.box.add_child(this._createHeader(app, windows.length));
+
+    const scrollView = this._createCardGrid(windows, app, layout, scaleFactor);
+    this._scrollView = scrollView;
+    popup.box.add_child(scrollView);
+    popup.open();
+
+    if (previousScroll > 0) this._restoreScrollPosition(scrollView, previousScroll);
   }
 
-  private _createCard(window: Meta.Window, app: Shell.App): St.Widget {
+  private _restoreScrollPosition(scrollView: St.ScrollView, target: number): void {
+    const adjustment = scrollView.vadjustment;
+    const apply = (): boolean => {
+      const maxScroll = Math.max(0, adjustment.upper - adjustment.page_size);
+      if (maxScroll <= 0) return false;
+
+      adjustment.value = Math.min(target, maxScroll);
+      return true;
+    };
+    if (apply()) return;
+
+    adjustment.connectObject(
+      'notify::upper',
+      () => {
+        if (apply()) adjustment.disconnectObject(scrollView);
+      },
+      scrollView,
+    );
+  }
+
+  private _createHeader(app: Shell.App, windowCount: number): St.BoxLayout {
+    const header = new St.BoxLayout({
+      style_class: 'aurora-window-preview-header',
+      x_expand: true,
+    });
+    const icon = app.create_icon_texture(HEADER_ICON_SIZE);
+    icon.y_align = Clutter.ActorAlign.CENTER;
+
+    const name = new St.Label({
+      style_class: 'aurora-window-preview-app-name',
+      text: app.get_name(),
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    name.clutter_text.single_line_mode = true;
+    name.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+
+    const countText = ngettext('%d window', '%d windows', windowCount).replace(
+      '%d',
+      String(windowCount),
+    );
+    const count = new St.Label({
+      style_class: 'aurora-window-preview-count',
+      text: countText,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
+    header.add_child(icon);
+    header.add_child(name);
+    header.add_child(count);
+    return header;
+  }
+
+  private _createCardGrid(
+    windows: Meta.Window[],
+    app: Shell.App,
+    layout: WindowPreviewLayout,
+    scaleFactor: number,
+  ): St.ScrollView {
+    const list = new St.BoxLayout({
+      style_class: 'aurora-window-preview-list',
+      orientation: Clutter.Orientation.VERTICAL,
+    });
+    const scrollView = new St.ScrollView({
+      style_class: 'aurora-window-preview-scroll',
+      style: `max-height: ${layout.maxScrollHeight}px;`,
+      child: list,
+      hscrollbar_policy: St.PolicyType.NEVER,
+      vscrollbar_policy: St.PolicyType.AUTOMATIC,
+      overlay_scrollbars: false,
+    });
+    const syncFade = (): void => {
+      if (scrollView.vscrollbar_visible) scrollView.add_style_class_name('vfade');
+      else scrollView.remove_style_class_name('vfade');
+    };
+    scrollView.connect('notify::vscrollbar-visible', syncFade);
+    syncFade();
+
+    const useUniformCells = layout.rows > 1 && layout.columns > 1;
+    for (let start = 0; start < windows.length; start += layout.columns) {
+      const rowWindows = windows.slice(start, start + layout.columns);
+      const row = new St.BoxLayout({
+        style_class: 'aurora-window-preview-row',
+        orientation: Clutter.Orientation.HORIZONTAL,
+      });
+      for (const window of rowWindows) {
+        const card = this._createCard(window, app, layout, scaleFactor, scrollView);
+        if (useUniformCells) {
+          row.add_child(
+            new St.Bin({
+              style_class: 'aurora-window-preview-cell',
+              width: layout.cellWidth,
+              x_align: Clutter.ActorAlign.CENTER,
+              y_align: Clutter.ActorAlign.CENTER,
+              child: card,
+            }),
+          );
+        } else {
+          row.add_child(card);
+        }
+      }
+      list.add_child(row);
+    }
+
+    return scrollView;
+  }
+
+  private _createCard(
+    window: Meta.Window,
+    app: Shell.App,
+    layout: WindowPreviewLayout,
+    scaleFactor: number,
+    scrollView: St.ScrollView,
+  ): St.Widget {
     const previewLayout = new Shell.WindowPreviewLayout();
     const preview = new St.Widget({
-      style_class: 'aurora-window-preview-thumbnail',
+      style_class: window.minimized
+        ? 'aurora-window-preview-thumbnail minimized'
+        : 'aurora-window-preview-thumbnail',
       layout_manager: previewLayout,
       x_align: Clutter.ActorAlign.CENTER,
     });
@@ -192,6 +308,7 @@ export class DashWindowPreviewController {
       x_align: Clutter.ActorAlign.CENTER,
     });
     title.clutter_text.single_line_mode = true;
+    title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
 
     const syncTitle = (): void => {
       title.text = window.title || app.get_name();
@@ -200,7 +317,7 @@ export class DashWindowPreviewController {
       const frame = window.get_frame_rect();
       // A window that is still opening has no size.
       const [width, height] = [Math.max(1, frame.width), Math.max(1, frame.height)];
-      const scale = Math.min(MAX_PREVIEW_WIDTH / width, MAX_PREVIEW_HEIGHT / height);
+      const scale = Math.min(layout.previewMaxWidth / width, layout.previewMaxHeight / height);
       preview.set_size(Math.round(width * scale), Math.round(height * scale));
       title.width = preview.width;
     };
@@ -225,18 +342,26 @@ export class DashWindowPreviewController {
     });
 
     const card = new St.Widget({
-      style_class: 'aurora-window-preview-card',
+      style_class: window.has_focus()
+        ? 'aurora-window-preview-card focused'
+        : 'aurora-window-preview-card',
       layout_manager: new Clutter.BinLayout(),
       reactive: true,
       track_hover: true,
     });
+    activateButton.connect('key-focus-in', () => ensureActorVisibleInScrollView(scrollView, card));
     card.add_child(activateButton);
-    if (window.can_close()) card.add_child(this._createCloseButton(window));
+    if (window.can_close()) {
+      const closeButton = this._createCloseButton(window, scaleFactor);
+      closeButton.connect('key-focus-in', () => ensureActorVisibleInScrollView(scrollView, card));
+      card.add_child(closeButton);
+    }
     return card;
   }
 
-  private _createCloseButton(window: Meta.Window): St.Button {
+  private _createCloseButton(window: Meta.Window, scaleFactor: number): St.Button {
     const isRtl = Clutter.get_default_text_direction() === Clutter.TextDirection.RTL;
+    const offset = Math.round(CLOSE_BUTTON_OFFSET * scaleFactor);
     const button = new St.Button({
       style_class: 'window-close aurora-window-preview-close',
       icon_name: 'preview-close-symbolic',
@@ -247,8 +372,8 @@ export class DashWindowPreviewController {
       // On the right in every locale, like the close button of overview windows.
       x_align: isRtl ? Clutter.ActorAlign.START : Clutter.ActorAlign.END,
       y_align: Clutter.ActorAlign.START,
-      translation_x: CLOSE_BUTTON_OFFSET,
-      translation_y: -CLOSE_BUTTON_OFFSET,
+      translation_x: offset,
+      translation_y: -offset,
     });
     button.connect('clicked', () => window.delete(global.get_current_time()));
     return button;
