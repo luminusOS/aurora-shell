@@ -190,10 +190,39 @@
 }
 
 .aurora-window-preview-popup .popup-menu-content {
-  padding: 8px;
+  padding: 10px;
+}
+
+.aurora-window-preview-header {
+  spacing: 8px;
+  padding: 0 4px 8px;
+}
+
+.aurora-window-preview-app-name {
+  font-weight: 700;
+  color: vars.$aurora-overview-fg;
+}
+
+.aurora-window-preview-count {
+  padding: 2px 8px;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: vars.$aurora-glass-dim-fg;
+  background-color: vars.$aurora-overview-folder-bg;
+  border-radius: 99px;
+}
+
+.aurora-window-preview-scroll {
+  &.vfade {
+    -st-vfade-offset: 24px;
+  }
 }
 
 .aurora-window-preview-list {
+  spacing: 8px;
+}
+
+.aurora-window-preview-row {
   spacing: 8px;
 }
 
@@ -203,6 +232,10 @@
   color: vars.$aurora-overview-fg;
   background-color: vars.$aurora-overview-folder-bg;
   border-radius: 12px;
+
+  &.focused {
+    box-shadow: inset 0 0 0 1px vars.$aurora-accent-focus-ring;
+  }
 
   &:hover {
     @if vars.$variant == 'light' {
@@ -247,6 +280,10 @@
 
 .aurora-window-preview-thumbnail {
   padding: 0;
+
+  &.minimized {
+    opacity: 0.72;
+  }
 }
 
 .aurora-window-preview-title {

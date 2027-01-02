@@ -334,6 +334,61 @@ async function closesOnRequest(input) {
   }
 }
 
+async function wrapsAndScrollsManyWindows(input) {
+  const titles = Array.from({ length: 10 }, (_, index) => `Window ${index + 1}`);
+  const { icon } = await openWindows(titles);
+  await openPreviews(input, icon, titles.length);
+
+  const popup = findPopup();
+  const popupBox = getBox(popup);
+  const workArea = Main.layoutManager.getWorkAreaForMonitor(0);
+  expect(
+    popupBox.left >= workArea.x && popupBox.right <= workArea.x + workArea.width,
+    `The popup leaves the monitor horizontally: ${popupBox.left}..${popupBox.right}`,
+  );
+
+  const countLabel = findIn(popup, 'count');
+  expect(countLabel?.text === '10 windows', `The header shows "${countLabel?.text}"`);
+
+  const rows = findAll(popup, 'aurora-window-preview-row');
+  expect(rows.length > 1, `Expected multiple rows, found ${rows.length}`);
+
+  const scrollView = findIn(popup, 'scroll');
+  const scrollBox = getBox(scrollView);
+  for (const card of findAll(rows[0], 'aurora-window-preview-card')) {
+    const box = getBox(card);
+    expect(
+      box.left >= scrollBox.left && box.right <= scrollBox.right,
+      `Card ${findIn(card, 'title').text} is clipped horizontally`,
+    );
+  }
+
+  expect(scrollView.vscrollbar_visible, 'Many windows should enable vertical scrolling');
+  const cards = findCards();
+  await input.hover(findIn(cards[0], 'activate'));
+  const before = scrollView.vadjustment.value;
+  for (let step = 0; step < 6; step++) {
+    input.pointer.notify_discrete_scroll(
+      GLib.get_monotonic_time(),
+      Clutter.ScrollDirection.DOWN,
+      Clutter.ScrollSource.WHEEL,
+    );
+  }
+  await waitForFrame(
+    () => scrollView.vadjustment.value > before,
+    'vertical wheel scrolling to reveal more windows',
+  );
+
+  const lastCard = cards.at(-1);
+  findIn(lastCard, 'activate').grab_key_focus();
+  await waitForTiming(300, 'scroll animation to the focused last window');
+  const lastBox = getBox(lastCard);
+  expect(
+    lastBox.top >= scrollBox.top && lastBox.bottom <= scrollBox.bottom + 1,
+    'Focusing the last window did not scroll it into view',
+  );
+}
+
 /** Closes the windows of a scenario, which the Shell does not own. */
 const withClients = (scenario) =>
   Object.defineProperty(
@@ -367,6 +422,7 @@ export function run() {
       closesWhenItsIconMoves,
       givesWayToTheMenu,
       closesOnRequest,
+      wrapsAndScrollsManyWindows,
     ].map(withClients),
   );
 }
